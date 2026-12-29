@@ -1,4 +1,5 @@
 #include "kosync.h"
+#include "session_outbox.h"
 #include <QJsonArray>
 #include "storage/reader_storage.h"
 #include "storage/record_writer.h"
@@ -513,9 +514,30 @@ bool Client::setManualExplanation(bool enabled)
                 sendMetadata_, enabled, schedule_, serverSystem_, serverType_);
 }
 
+bool Client::uploadSessions(std::function<void()> done)
+{
+    const auto file = outbox::path(accountPath_);
+    if (!signedIn() || serverSystem_ != "bookorbit" || basicAuth()
+        || !outbox::enable(file, server() + '\n' + username_))
+        return false;
+    const auto batch = outbox::batch(file, deviceId_);
+    if (batch.body.isEmpty())
+        return false;
+    transport_.request(
+            "POST", "/plugin/page-stats", server_, username_, key_, batch.body,
+            [file, ids = batch.ids, done](int, QJsonObject response, QString error) {
+                if (error.isEmpty())
+                    outbox::acknowledge(file, ids, response);
+                done();
+            },
+            false);
+    return true;
+}
+
 bool Client::logout()
 {
     cancel();
+    outbox::disable(outbox::path(accountPath_));
     return save(server_, username_, {}, Mode::Manual, lastSync_, deviceName_, filenameMatching_,
                 sendMetadata_, manualExplanation_, schedule_, serverSystem_, serverType_);
 }

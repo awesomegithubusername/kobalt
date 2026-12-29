@@ -258,6 +258,9 @@ private:
     ReadingPace pace_;
     std::unique_ptr<ReadingSpeed> speed;
     std::unique_ptr<ReadingHistory> history;
+    // Where the current reading session began, as a fraction of the book.
+    double sessionStart = -1;
+    double bookFraction() const;
     // Other openings on this local date, loaded off the GUI thread.
     // The current opening is counted from memory to avoid checkpoint races.
     std::shared_ptr<std::atomic<qint64>> todayReading;

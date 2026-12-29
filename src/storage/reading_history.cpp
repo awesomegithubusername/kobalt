@@ -110,6 +110,8 @@ void ReadingHistory::stop(qint64 activeMilliseconds, const QString &position)
         pending.last().status = "completed";
         dirty = true;
         ++generation;
+        if (completed)
+            completed(pending.last().started, pending.last().milliseconds);
     }
 }
 

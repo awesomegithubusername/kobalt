@@ -19,6 +19,8 @@ public:
     ReadingHistory(QString directory, QString identity, QByteArray fingerprint, QString sourceKey,
                    QString title, QString author, UtcClock utc = {});
     ~ReadingHistory();
+    // Called once by stop() with the UTC start and the active time.
+    std::function<void(qint64 startedMs, qint64 activeMs)> completed;
     void start(qint64 activeMilliseconds, const QString &position);
     void update(qint64 activeMilliseconds, const QString &position);
     void stop(qint64 activeMilliseconds, const QString &position);

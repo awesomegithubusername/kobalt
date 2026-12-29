@@ -1,6 +1,7 @@
 #include "support/strings.h"
 #include "support/save_wait.h"
 #include "reading_book.h"
+#include "sync/session_outbox.h"
 #include "settings/text_presets.h"
 #include "appearance_settings.h"
 #include "settings/session_timeout.h"
@@ -115,6 +116,14 @@ ReadingBook::ReadingBook(std::unique_ptr<ReaderSession> session, QString statePa
         history = std::make_unique<ReadingHistory>(paths_.directory, identity_, this->digest,
                                                    std::move(sourceKey), session_->title(),
                                                    session_->author(), this->utc);
+    if (history)
+        history->completed = [this](qint64 startedMs, qint64 activeMs) {
+            const double from = std::exchange(sessionStart, -1);
+            if (from >= 0)
+                kosync::outbox::add(kosync::outbox::path(paths_.syncAccount()),
+                                    session_->syncDigest(), startedMs, activeMs, from,
+                                    bookFraction());
+        };
     if (!this->bridge) {
         speed = std::make_unique<ReadingSpeed>();
         speed->restore(storage::readRecord(paths_.directory, "reading-speed", paths_.readingSpeed())
@@ -215,6 +224,13 @@ void ReadingBook::retryFailedReadingSave(std::function<void(NativeActivityResult
         done(NativeActivityResult::NotRequired);
 }
 
+double ReadingBook::bookFraction() const
+{
+    const int total = session_->bookPages();
+    return total > 0 ? qBound(0.0, double(session_->bookPage() + 1) / total, 1.0)
+                     : session_->progressPercent() / 100.0;
+}
+
 void ReadingBook::setReadingMenuPaused(bool paused)
 {
     if (readingMenuPaused == paused)
@@ -264,6 +280,9 @@ void ReadingBook::observeReading(bool learnPace)
         sleepingReading = false;
         activeReading.start();
         if (history) {
+            // A session resumed after a short sleep keeps its first position.
+            if (sessionStart < 0)
+                sessionStart = bookFraction();
             history->start(completedReadingMilliseconds,
                            session_->state().value("position").toString());
         }

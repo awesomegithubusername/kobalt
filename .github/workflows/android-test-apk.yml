@@ -1,0 +1,28 @@
+name: Android test APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [bookorbit-sessions]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      KOBALT_BUILD_BACKEND: container
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Build debug APK and run Android unit tests
+        run: |
+          cp .env.example .env
+          docker pull "$(sh cmake/sdk-image.sh linux)"
+          docker pull "$(sh cmake/sdk-image.sh android)"
+          bash cmake/android/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kobalt-bookorbit-debug-apk
+          path: build/android-*/android-build/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

@@ -168,3 +168,11 @@ CrossPoint accepts up to 4,096 UTF-8 bytes per passage or note and 128 UTF-8 byt
 - For a book without server progress, Kobalt accepts the reference server’s empty HTTP 200 response, the exact HTTP 404 JSON object `{"status":"not found"}` used by compatible servers and Grimmory's specific no-progress error.
   - It can then upload the first position. Other 404 responses, including a book missing from Grimmory's library, remain errors, so an invalid server route cannot start an upload. A recognized absent-progress response does not bypass an unresolved position choice.
   - See the [progress API contract](../validation/kosync.md#progress-api-contract) for response rules and regression checks.
+
+## BookOrbit reading sessions
+
+On a BookOrbit server, finished reading sessions are uploaded after progress sync. There is no setting to turn this off yet.
+
+- Recording starts after the first successful sync. Close a book, then sync again to upload its session.
+- Sessions shorter than 10 seconds and interrupted sessions are not sent. Signing out discards waiting sessions.
+- The Android background sync does not upload sessions.

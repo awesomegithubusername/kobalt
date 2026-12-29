@@ -146,6 +146,9 @@ public:
     void annotationOfferShown();
 
     bool setSyncAnnotations(bool enabled);
+    // Sends waiting reading sessions to BookOrbit. done runs whatever the result.
+    // False means there is nothing to send and done will not run.
+    bool uploadSessions(std::function<void()> done);
     // Independent transport so a clipping transfer cannot cancel a progress request.
     void clippings(detail::Transport &channel, const QByteArray &document, qint64 cursor,
                    const QJsonArray &uploads, detail::Transport::Response done,

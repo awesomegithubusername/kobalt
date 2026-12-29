@@ -498,6 +498,14 @@ void SyncCoordinator::synced()
     uploading_ = false;
     if (!client_.recordSyncSuccess())
         return complete(strings::get("kosync.storage_error"));
+    // The final exchange has a two-second budget, so sessions wait for the
+    // next ordinary sync.
+    if (finalPhase_ == FinalPhase::Idle
+        && client_.uploadSessions([guard = QPointer<SyncCoordinator>(this), epoch = epoch_] {
+               if (guard && guard->epoch_ == epoch)
+                   guard->finishWithAnnotations(ProgressResult::Synced);
+           }))
+        return;
     finishWithAnnotations(ProgressResult::Synced);
 }
 

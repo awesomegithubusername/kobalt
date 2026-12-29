@@ -347,6 +347,8 @@ void Transport::sendRequest(const QByteArray &method, const QString &path, const
         buffer->setParent(reply);
     } else if (method == "GET")
         reply = network_->get(request);
+    else if (method == "POST")
+        reply = network_->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
     else
         reply = network_->put(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
     reply_ = reply;
@@ -436,7 +438,9 @@ void Transport::sendRequest(const QByteArray &method, const QString &path, const
                         return;
                     }
                 }
-                if (reply->error() != QNetworkReply::NoError || status != 200
+                // BookOrbit answers a POST with 201.
+                if (reply->error() != QNetworkReply::NoError
+                    || (status != 200 && !(method == "POST" && status == 201))
                     || bytes->size() > limit) {
                     // Qt opens sockets on its own thread, so errno here says nothing.
                     // A transport failure checks whether descriptors ran out now.
