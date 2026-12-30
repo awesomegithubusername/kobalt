@@ -613,8 +613,8 @@ void ActivityRecordStore::load(const QString &excludeOpening, const QDate &date,
     auto result = std::make_shared<ActivityRecords>();
     QPointer<ActivityRecordStore> guard(this);
     writer.post(
-            [directory = directory, nickel = nickelDatabase, excludeOpening, date, result, prepare, scope,
-             unsaved] {
+            [directory = directory, nickel = nickelDatabase, excludeOpening, date, result, prepare,
+             scope, unsaved] {
                 if (!read(directory, excludeOpening, date, result.get(), scope, unsaved, nickel))
                     return false;
                 if (prepare)

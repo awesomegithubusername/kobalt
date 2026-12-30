@@ -144,9 +144,8 @@ void ActivityController::load()
         return;
     if (!store)
         store = std::make_unique<ActivityRecordStore>(book.paths().directory);
-    store->nickelDatabase = showKoboSessions
-            ? QStringLiteral("/mnt/onboard/.kobo/KoboReader.sqlite")
-            : QString();
+    store->nickelDatabase =
+            showKoboSessions ? QStringLiteral("/mnt/onboard/.kobo/KoboReader.sqlite") : QString();
     using Scope = ActivityRecordStore::Scope;
     const auto scope = !isOpen()        ? Scope::Caption
             : panel->needsFullHistory() ? Scope::Full
@@ -289,7 +288,8 @@ void ActivityController::open(QWidget *parent, const std::function<QRect()> &bou
         return;
     book.session()->cancelPendingTurn();
     ++visit;
-    showKoboSessions = preferences.value(QStringLiteral("show_kobo_reading_sessions")).toBool(false);
+    showKoboSessions =
+            preferences.value(QStringLiteral("show_kobo_reading_sessions")).toBool(false);
     if (!panel) {
         const bool calendarColors =
                 KOBALT_ACTIVITY_CALENDAR_COLORS && colorDisplay && colorDisplay();

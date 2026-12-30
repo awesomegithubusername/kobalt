@@ -9,8 +9,8 @@
 
 namespace kobalt {
 namespace {
-// Event types: book opened, book closed.
-constexpr int sessionStart = 1020, sessionEnd = 1021;
+// The event for closing a book; the query's other type, 1020, opens one.
+constexpr int sessionEnd = 1021;
 // A longer pair is most likely a missing event or a clock change.
 constexpr qint64 longestSeconds = 12 * 3600;
 // The two readers do not record a boundary at the same instant.
@@ -107,10 +107,11 @@ void addNickelSessions(const QString &database, ActivityRecords *records)
             session.started = start * 1000;
             session.observed = event.first * 1000;
             session.milliseconds = session.observed - session.started;
-            const bool ours = std::any_of(kobalt.begin(), kobalt.end(), [&](const ActivitySession &k) {
-                return session.started < k.observed + overlapSlack
-                        && k.started - overlapSlack < session.observed;
-            });
+            const bool ours =
+                    std::any_of(kobalt.begin(), kobalt.end(), [&](const ActivitySession &k) {
+                        return session.started < k.observed + overlapSlack
+                                && k.started - overlapSlack < session.observed;
+                    });
             if (ours)
                 continue;
             session.book = session.identity = QStringLiteral("nickel:") + it.key();

@@ -81,8 +81,7 @@ public:
     // The same read, for callers already on a thread that may wait.
     static bool read(const QString &directory, const QString &excludeOpening, const QDate &date,
                      ActivityRecords *records, Scope scope = Scope::Full,
-                     const QMap<QDate, qint64> &unsaved = {},
-                     const QString &nickelDatabase = {});
+                     const QMap<QDate, qint64> &unsaved = {}, const QString &nickelDatabase = {});
     static bool remove(const QString &directory, const QString &book, const QString &keepOpening);
 
 private:
