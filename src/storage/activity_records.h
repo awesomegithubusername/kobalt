@@ -20,6 +20,8 @@ struct ActivitySession
     qint64 started = 0, observed = 0, milliseconds = 0;
     QMap<QDate, QMap<int, qint64>> hours;
     Observation overviewObservation = Observation::None;
+    // Read from the Kobo's own reader, not saved by Kobalt.
+    bool nickel = false;
 };
 
 // What Activity reads from the profile. Nothing here is written for it: the

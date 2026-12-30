@@ -1,8 +1,10 @@
 #include "nickel_sessions.h"
 #include <QDataStream>
 #include <QFile>
+#include <QHash>
 #include <QSqlDatabase>
 #include <QSqlQuery>
+#include <QUrl>
 #include <QUuid>
 #include <QVariant>
 #include <algorithm>
@@ -73,6 +75,52 @@ bool readBooks(QSqlDatabase &db, QMap<QString, Book> *books)
     }
     return true;
 }
+
+// The file a Kobalt session or a Nickel ContentID names, or empty.
+QString localFile(const QString &name)
+{
+    if (name.startsWith('/'))
+        return name;
+    if (!name.startsWith(QLatin1String("file:///")))
+        return {};
+    return name.mid(7);
+}
+
+QString titleKey(const QString &title, const QString &author)
+{
+    if (title.simplified().isEmpty() || author.simplified().isEmpty())
+        return {};
+    return title.simplified().toCaseFolded() + QLatin1Char('\n')
+            + author.simplified().toCaseFolded();
+}
+
+// Kobalt's newest session for each book, found by file or by title and author.
+struct KobaltBooks
+{
+    explicit KobaltBooks(const QVector<ActivitySession> &sessions)
+    {
+        for (const auto &session : sessions) {
+            for (const auto &name :
+                 { session.sourceKey, session.identity, QUrl(session.identity).toLocalFile() })
+                if (!localFile(name).isEmpty())
+                    files.insert(localFile(name), session);
+            const auto key = titleKey(session.title, session.author);
+            if (!key.isEmpty())
+                titles.insert(key, session);
+        }
+    }
+
+    const ActivitySession *find(const QString &contentId, const Book &book) const
+    {
+        const auto file = files.constFind(localFile(contentId));
+        if (file != files.cend())
+            return &file.value();
+        const auto title = titles.constFind(titleKey(book.title, book.author));
+        return title != titles.cend() ? &title.value() : nullptr;
+    }
+
+    QHash<QString, ActivitySession> files, titles;
+};
 } // namespace
 
 void addNickelSessions(const QString &database, ActivityRecords *records)
@@ -91,8 +139,10 @@ void addNickelSessions(const QString &database, ActivityRecords *records)
     QSqlDatabase::removeDatabase(name);
 
     const auto kobalt = records->sessions;
+    const KobaltBooks known(kobalt);
     for (auto it = books.begin(); it != books.end(); ++it) {
         std::sort(it->events.begin(), it->events.end());
+        const auto *same = known.find(it.key(), it.value());
         qint64 open = 0;
         for (const auto &event : it->events) {
             if (event.second == 0) {
@@ -104,6 +154,7 @@ void addNickelSessions(const QString &database, ActivityRecords *records)
             if (start <= 0 || event.first <= start || event.first - start > longestSeconds)
                 continue;
             ActivitySession session;
+            session.nickel = true;
             session.started = start * 1000;
             session.observed = event.first * 1000;
             session.milliseconds = session.observed - session.started;
@@ -114,14 +165,23 @@ void addNickelSessions(const QString &database, ActivityRecords *records)
                     });
             if (ours)
                 continue;
-            session.book = session.identity = QStringLiteral("nickel:") + it.key();
-            session.title = it->title + QStringLiteral(" (Kobo)");
-            // A sideloaded book's file, for its cover.
-            if (it.key().startsWith(QLatin1String("file:///")))
-                session.sourceKey = it.key().mid(7);
-            session.author = it->author;
+            if (same) {
+                // One entry for the book, whichever reader read it.
+                session.book = same->book;
+                session.identity = same->identity;
+                session.sourceKey = same->sourceKey;
+                session.title = same->title;
+                session.author = same->author;
+            } else {
+                session.book = session.identity = QStringLiteral("nickel:") + it.key();
+                // A sideloaded book's file, for its cover.
+                session.sourceKey = localFile(it.key());
+                session.title = it->title;
+                session.author = it->author;
+            }
             records->sessions.append(session);
-            if (it->percent >= 0)
+            // Kobalt's own saved progress wins.
+            if (it->percent >= 0 && !records->percent.contains(session.identity))
                 records->percent.insert(session.identity, it->percent);
         }
     }

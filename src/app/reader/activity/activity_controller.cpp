@@ -405,6 +405,9 @@ void ActivityController::mapBook(const QString &key)
     QStringList positions;
     QVector<qint64> starts;
     for (const auto &item : sessions) {
+        // Kobo's sessions carry no place in Kobalt's layout.
+        if (item.nickel)
+            continue;
         positions << item.startPosition << item.endPosition;
         starts.append(item.started);
     }

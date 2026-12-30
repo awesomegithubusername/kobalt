@@ -41,6 +41,7 @@ using activity_ui::levelColor;
 using activity_ui::plural;
 using activity_ui::prepareRows;
 using activity_ui::rowHeight;
+using activity_ui::withReaders;
 
 class ActivityBooks::BookRow final : public ui::Button
 {
@@ -69,7 +70,11 @@ public:
         book = value;
         copyCaption = caption;
         copyDate = date;
-        author = authorCaption(book.author);
+        // The "All books" row has no author to show.
+        author = withReaders(book.book == QLatin1String(activity::allBooksKey)
+                                     ? QString()
+                                     : authorCaption(book.author),
+                             book.kobalt, book.kobo);
         setAccessibleName(book.title);
         setAccessibleDescription(caption);
         update();
@@ -316,15 +321,23 @@ void ActivityBooks::showPage(int target)
                 if (bandsUsed == bands.size())
                     bands.append(band("activityMonthBand"));
                 auto *header = bands[bandsUsed++];
-                setBand(header,
-                        month.month.isValid()
-                                ? english().toString(month.month, QStringLiteral("MMMM yyyy"))
-                                : strings::get("activity.hidden"),
-                        (showCopySource
-                                 ? strings::get("activity.copies_count").arg(month.books.size())
-                                 : plural("activity.book_count", "activity.books_count",
-                                          month.books.size()))
-                                + QStringLiteral(" · ") + duration(month.milliseconds));
+                if (!bandTitle.isEmpty()) {
+                    // Its first row is all books together.
+                    setBand(header, bandTitle,
+                            plural("activity.book_count", "activity.books_count",
+                                   month.books.size() - 1)
+                                    + QStringLiteral(" · ") + duration(month.milliseconds));
+                } else {
+                    setBand(header,
+                            month.month.isValid()
+                                    ? english().toString(month.month, QStringLiteral("MMMM yyyy"))
+                                    : strings::get("activity.hidden"),
+                            (showCopySource
+                                     ? strings::get("activity.copies_count").arg(month.books.size())
+                                     : plural("activity.book_count", "activity.books_count",
+                                              month.books.size()))
+                                    + QStringLiteral(" · ") + duration(month.milliseconds));
+                }
                 header->setGeometry(0, y, width(), ui::metrics::list::headerHeight);
                 header->show();
                 y += ui::metrics::list::headerHeight;
@@ -346,7 +359,7 @@ void ActivityBooks::showPage(int target)
             QString caption, date;
             if (copies)
                 caption = strings::get("activity.copies_count").arg(copies);
-            else if (showCopySource) {
+            else if (showCopySource || !bandTitle.isEmpty()) {
                 caption = copyCaptions.value(book.book);
                 date = copyDates.value(book.book);
             }
@@ -355,7 +368,7 @@ void ActivityBooks::showPage(int target)
                 row->setAccessibleDescription(copyDescriptions.value(book.book));
             row->setCover(covers.value(month.books[item.book].book),
                           missingBooks.contains(month.books[item.book].book));
-            if (!known.contains(month.books[item.book].book))
+            if (book.book != QLatin1String(activity::allBooksKey) && !known.contains(book.book))
                 wanted.append(month.books[item.book]);
             row->setGeometry(0, y, width(), BookRow::preferredHeight());
             row->show();

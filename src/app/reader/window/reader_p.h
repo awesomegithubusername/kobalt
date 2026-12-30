@@ -1080,6 +1080,8 @@ private:
                        QPointer<ui::ModalOverlay> &slot, void (*afterDismiss)(Reader &) = nullptr);
     void showFormattingWarning();
     void showMemoryLimitWarning();
+    void askPower();
+    QPointer<QWidget> powerDialog;
     void requestFlash(const char *reason);
     void reportShown();
     void findLink(QVector<kobalt::PageLink> links, int index, QString label,

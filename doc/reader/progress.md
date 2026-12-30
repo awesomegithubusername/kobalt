@@ -134,7 +134,7 @@ Kobo lock screens use the percentage shown in Stats.
 Activity shows the reading history.
 
 - On Kobo, Settings → Nitpicks → Show Kobo reading sessions also includes time from Kobo's own reader. It is off by default.
-  - Books from those sessions are marked (Kobo). Kobalt reads Nickel's database without changing it and does not copy the sessions into its own.
+  - A book read in both has one entry, marked Kobalt + Kobo. Books are matched by file, or by title and author. A book only Kobo's reader has read is marked Kobo, and so is each of its sessions. Kobalt reads Nickel's database without changing it and does not copy the sessions into its own.
   - Sessions overlapping a saved Kobalt session are left out, because Kobalt also reports its reading to Nickel. Sessions over 12 hours are left out too.
   - Deleting activity cannot remove Kobo's sessions; use Hide from Books instead.
 
@@ -147,10 +147,12 @@ Activity shows the reading history.
 
 ### Activity sections
 
-Activity's four sections are cells in the top bar, beside the close cell.
+Activity's five sections are cells in the top bar, beside the close cell.
 
 - Overview shows today's time, sessions and books, the current and best streak, this week's time per day and totals since the first reading day: hours, finished books, sessions, reading days, saved words and books read.
 - Calendar shows a month with each day's reading time, the current and longest streak and the month's total. On color displays, the month, year and Less to More legend use Accent Color from Theming. Color Variety uses the Calendar icon's color. Monochrome displays, the Monochrome choice and builds with calendar colors disabled use grayscale shading. The arrows go back to the first month with reading. In portrait, the yearly grid grows to use the available width while leaving room for the month's dates and reading times. A narrow day writes its time short, such as "45m".
+- All time lists every book once, over its whole history, with All books first. Tap a row for its sessions and time per day.
+- On Kobo, the reading menu's power button offers Sleep and Restart. Restart saves your place first.
 - Books lists each month's books with their covers, reading time, sessions and saved progress. Opening or reopening a book moves it to the top of that month's list, even before it counts as a session. Tap a book to open its page.
 - Records shows the reading time by hour of the day, the longest session, the day with the most reading and the longest streak.
   - Below them are milestones: for each kind, the last one reached and the next. All milestones opens every milestone, grouped by kind, with a line under each kind that says where the reader stands and how far the next milestone is.

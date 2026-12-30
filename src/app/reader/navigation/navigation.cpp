@@ -62,6 +62,7 @@ void ToolbarComposition::showActions(bool settingsOpen, bool zen, bool showAnnot
     bookmarks->setVisible(visible && showBookmarks);
     formattingWarning->setVisible(visible && showFormattingWarning);
     memoryLimitWarning->setVisible(visible && showMemoryWarning);
+    power->setVisible(!settingsOpen && powerAvailable);
 }
 } // namespace kobalt
 
@@ -183,7 +184,8 @@ Navigation::Navigation(QWidget *parent, const ToolbarComposition &controls)
                controls.search,
                controls.sync,
                controls.formattingWarning,
-               controls.memoryLimitWarning },
+               controls.memoryLimitWarning,
+               controls.power },
       clock(controls.clock),
       session(controls.session),
       battery(controls.battery),

@@ -592,6 +592,7 @@ OverlayManager::Inventory Reader::overlayInventory() const
             { formattingWarningDialog, Role::Popup, Removal::Warnings },
             { memoryLimitWarningDialog, Role::Popup, Removal::Warnings },
             { settingsWriteErrorDialog, Role::Popup, Removal::Actions },
+            { powerDialog, Role::Popup, Removal::Actions },
     });
     activityController->addOverlays(inventory);
     inventory.add({

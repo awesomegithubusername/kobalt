@@ -430,7 +430,7 @@ ReaderCoordinator::ReaderCoordinator(ReaderEnvironment &environment, Coordinator
             homeSleep->prepareHomeScreen(false, busy || run.reader ? run.identity : QString());
         if (busy) {
             if (!lifecycle->draining)
-                disposeForTransition([] { });
+                disposeForTransition([] {});
         } else if (run.reader && !heldSave) {
             // The browser owns the screen while this reader is already
             // hidden. Keep its saved position without creating a sleep cover.
@@ -439,7 +439,7 @@ ReaderCoordinator::ReaderCoordinator(ReaderEnvironment &environment, Coordinator
             else
                 run.reader->sleepReader(externalScreenVisible(run.reader));
         } else if (run.fallbackAlert) {
-            disposeForTransition([] { });
+            disposeForTransition([] {});
         }
     };
     lifecycle->sleepViewReady = [this] {
@@ -580,9 +580,9 @@ ReaderCoordinator::ReaderCoordinator(ReaderEnvironment &environment, Coordinator
             run.reader->showShutdownNotice(mode == NativeLifecycle::Shutdown::Reboot);
             // The lifecycle deadline ends the wait, so a failed save never
             // asks the reader to choose between Retry and Quit here.
-            run.reader->prepareShutdown([this] { disposeForTransition([] { }); }, true);
+            run.reader->prepareShutdown([this] { disposeForTransition([] {}); }, true);
         } else
-            disposeForTransition([] { });
+            disposeForTransition([] {});
     };
     routeLifecycleToLibrary();
     if (bindings_.installInput)
@@ -823,6 +823,13 @@ kobalt::ReaderWindow *ReaderCoordinator::createReader(bool koboCloud)
         reader::prepareControls(services.display.preparedControls, services.display,
                                 services.hardware, services.integrations,
                                 run.orientation->automaticAvailable(), nullptr, host);
+    // Deferred, so the dialog has left the screen before the device acts.
+    services.lifecycle.deviceSleep = [this] {
+        qt::later(300, this, [] { NativeLifecycle::sleepDevice(); });
+    };
+    services.lifecycle.deviceRestart = [this] {
+        qt::later(300, this, [] { NativeLifecycle::restart(strings::get("shutdown.restarting")); });
+    };
     services.lifecycle.exitCancelled = [this] {
         homeNavigation.cancel();
         recentTarget.clear();
@@ -987,7 +994,7 @@ void ReaderCoordinator::showReader()
                 finishHomeNavigation();
                 // USB or revocation may have arrived during the barrier.
                 if (!cleanupCallbacks.isEmpty()) {
-                    disposeForTransition([] { });
+                    disposeForTransition([] {});
                     return;
                 }
                 if (lifecycle->blocked() || (recentTarget.isEmpty() && !returnToLibrary))
@@ -1036,7 +1043,7 @@ void ReaderCoordinator::showReader()
         }
         if (!ready || guard->lifecycle->blocked() || kobalt::NativeLifecycle::suspended() || !lease
             || lease->revoked() || !guard->sameBook()) {
-            guard->disposeForTransition([] { });
+            guard->disposeForTransition([] {});
             return;
         }
         guard->busy = false;

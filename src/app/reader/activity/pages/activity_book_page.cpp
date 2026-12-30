@@ -37,6 +37,7 @@ using activity_ui::english;
 using activity_ui::minute;
 using activity_ui::prepareRows;
 using activity_ui::rowHeight;
+using activity_ui::withReaders;
 
 class ActivityBookPage::BookHeading final : public QWidget
 {
@@ -55,10 +56,17 @@ public:
         setObjectName("activityBookHeading");
     }
 
+    void setReaders(bool kobalt, bool kobo)
+    {
+        author = withReaders(author, kobalt, kobo);
+        update();
+    }
+
     void setBook(const QString &name, const QString &by, int value, bool done)
     {
         title = name;
-        author = authorCaption(by);
+        const bool every = name == strings::get("activity.all_books");
+        author = every && by.isEmpty() ? QString() : authorCaption(by);
         percent = value;
         finished = done;
         update();
@@ -150,7 +158,8 @@ protected:
         if (captionHeight)
             drawCaption(painter,
                         QRect(chrome::inset, top + nameHeight + ui::px(4), width(), captionHeight),
-                        detail, Qt::AlignLeft | Qt::AlignTop, ui::noteColor(this));
+                        ui::elideInterfaceText(detail, caption, width() - 2 * chrome::inset),
+                        Qt::AlignLeft | Qt::AlignTop, ui::noteColor(this));
     }
 
 private:
@@ -197,6 +206,8 @@ void ActivityBookPage::setBook(const QString &key, const ActivityRecords &record
     book = key;
     today = now;
     total = activity::bookTotal(records, key, now);
+    if (key == QLatin1String(activity::allBooksKey))
+        total.title = strings::get("activity.all_books");
     sessions = activity::bookSessions(records, key, now);
     days = activity::bookDays(records, key, now);
     setDuration(timeCell, total.milliseconds,
@@ -226,6 +237,7 @@ void ActivityBookPage::setProgress(const ActivityOpenBook &open, const ActivityR
     extras = open;
     const int percent = extras.percent >= 0 ? extras.percent : total.percent;
     heading->setBook(total.title, total.author, percent, total.finished);
+    heading->setReaders(total.kobalt, total.kobo);
     if (showRemaining) {
         lastCell->caption->setText(strings::get("activity.to_finish"));
         const qint64 minutes = qMax<qint64>(1, (extras.remainingMilliseconds + 30000) / minute);
@@ -364,6 +376,10 @@ void ActivityBookPage::showSessions(int target)
                                                           .arg(strings::percentage(value.first),
                                                                strings::percentage(value.second));
         }
+        // All books names each session's book; Kobo's sessions are marked.
+        if (book == QLatin1String(activity::allBooksKey))
+            range = session.title;
+        range = withReaders(range, false, session.nickel);
         auto *row = rows[used++];
         row->setSession(when, range, session.milliseconds);
         row->setGeometry(0, rowsTop + (used - 1) * SessionRow::preferredHeight(), listWidth,

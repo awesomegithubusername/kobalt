@@ -976,6 +976,9 @@ static void prepareToolbar(PreparedControls &controls)
     toolbarComposition.memoryLimitWarning =
             iconButton(topControls, top, "memoryLimitWarning",
                        strings::get("reader.memory_limit_warning"), ControlIcon::Warning);
+    toolbarComposition.power = iconButton(topControls, top, "readingMenuPower",
+                                          strings::get("reader.power"), ControlIcon::Power);
+    toolbarComposition.power->hide();
     toolbarComposition.settings =
             iconButton(topControls, top, "readingMenuSettings",
                        strings::get("reader.reader_settings"), ControlIcon::Settings);
@@ -1302,6 +1305,10 @@ void Reader::buildToolbar()
     connect(toolbarComposition.sync, &QPushButton::clicked, this,
             [this] { progressSync->requestManual(); });
     connect(toolbarComposition.bookmarks, &QPushButton::clicked, this, [this] { openBookmarks(); });
+    toolbarComposition.powerAvailable =
+            services.lifecycle.deviceSleep && services.lifecycle.deviceRestart;
+    toolbarComposition.power->setVisible(toolbarComposition.powerAvailable);
+    connect(toolbarComposition.power, &QPushButton::clicked, this, [this] { askPower(); });
     connect(toolbarComposition.annotate, &QPushButton::clicked, this, [this] {
         if (annotation->mode())
             leaveAnnotations();

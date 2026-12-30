@@ -48,7 +48,9 @@ struct ToolbarComposition
     ui::WifiIndicator *wifi = nullptr;
     ui::Button *formattingWarning = nullptr;
     ui::Button *memoryLimitWarning = nullptr;
-    ui::Button *search = nullptr, *sync = nullptr;
+    ui::Button *search = nullptr, *sync = nullptr, *power = nullptr;
+    // Whether the host can sleep and restart the device.
+    bool powerAvailable = false;
     static void prepareAction(ui::Button &button);
     void setBookmarks(const QString &title, bool bookmarksShown);
     void showActions(bool settingsOpen, bool zen, bool showAnnotate, bool showBookmarks,
@@ -206,7 +208,7 @@ private:
     ReturnButton *exitAction;
     ui::CellButton *recent;
     QWidget *rules, *settings, *bookmarks, *annotate, *sync, *upperEdge, *lowerEdge;
-    const std::array<ui::Button *, 7> actions;
+    const std::array<ui::Button *, 8> actions;
     MenuProgressStrip *progressStrip;
     // Paper beside Zen mode's bottom group while Chapters or Bookmarks fills
     // the screen above it.

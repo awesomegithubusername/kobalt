@@ -13,6 +13,11 @@ bool countsAsSession(const ActivitySession &session)
 }
 
 namespace {
+bool matches(const QString &book, const ActivitySession &session)
+{
+    return book == QLatin1String(allBooksKey) || session.book == book;
+}
+
 QDate monthOf(const QDate &date)
 {
     return QDate(date.year(), date.month(), 1);
@@ -28,6 +33,7 @@ void add(BookTotal &total, const ActivitySession &session, qint64 milliseconds)
         total.milliseconds += milliseconds;
         ++total.sessions;
     }
+    (session.nickel ? total.kobo : total.kobalt) = true;
     total.first = qMin(total.first, session.started);
     total.last = qMax(total.last, session.observed);
 }
@@ -235,7 +241,10 @@ Summary summarize(const ActivityRecords &records, const QDate &today,
     summary.hours = QVector<qint64>(24, 0);
     QSet<QString> todayBooks, allBooks, monthBooks, bestDayBooks;
     QMap<QDate, QHash<QString, BookTotal>> months;
-    QHash<QString, BookTotal> hiddenBooks;
+    QHash<QString, BookTotal> hiddenBooks, allTime;
+    // Julian days: Qt 5.2 has no hash for QDate.
+    QHash<QString, QSet<qint64>> bookDates;
+    QSet<qint64> allDates;
     qint64 sessionTime = 0;
     const auto latest = latestSessions(records, today);
     const auto groupFor = bookGroups(latest);
@@ -266,6 +275,13 @@ Summary summarize(const ActivityRecords &records, const QDate &today,
                 bestDayBooks.insert(group);
         });
         const bool hidden = records.hidden.contains(session.book);
+        add(summary.all, session, session.milliseconds);
+        if (!hidden)
+            add(allTime[session.book], session, session.milliseconds);
+        if (counted) {
+            bookDates[session.book].insert(date.toJulianDay());
+            allDates.insert(date.toJulianDay());
+        }
         if (hidden)
             add(hiddenBooks[session.book], session, session.milliseconds);
         else
@@ -313,6 +329,8 @@ Summary summarize(const ActivityRecords &records, const QDate &today,
                     row.milliseconds += copies[index].milliseconds;
                     row.sessions += copies[index].sessions;
                     row.first = qMin(row.first, copies[index].first);
+                    row.kobalt |= copies[index].kobalt;
+                    row.kobo |= copies[index].kobo;
                 }
             }
             month.books.append(row);
@@ -336,6 +354,20 @@ Summary summarize(const ActivityRecords &records, const QDate &today,
                   return left.last != right.last ? left.last > right.last
                                                  : left.title < right.title;
               });
+
+    for (auto book : allTime) {
+        describe(book, *latest.value(book.book), records);
+        book.days = bookDates.value(book.book).size();
+        summary.totals.append(book);
+    }
+    std::sort(summary.totals.begin(), summary.totals.end(),
+              [](const BookTotal &left, const BookTotal &right) {
+                  return left.last != right.last ? left.last > right.last : left.book < right.book;
+              });
+    if (!summary.all.book.isEmpty()) {
+        summary.all.book = QLatin1String(allBooksKey);
+        summary.all.days = allDates.size();
+    }
 
     bookAndWordCounts(records, summary);
 
@@ -367,7 +399,8 @@ QVector<ActivitySession> bookSessions(const ActivityRecords &records, const QStr
     // Qt 5.2's QVector has no reverse iterators.
     for (int index = records.sessions.size() - 1; index >= 0; --index) {
         const auto &session = records.sessions[index];
-        if (session.book == book && countsAsSession(session) && localDate(session.started) <= today)
+        if (matches(book, session) && countsAsSession(session)
+            && localDate(session.started) <= today)
             sessions.append(session);
     }
     return sessions;
@@ -378,7 +411,7 @@ QMap<QDate, qint64> bookDays(const ActivityRecords &records, const QString &book
 {
     QMap<QDate, qint64> days;
     for (const auto &session : records.sessions)
-        if (session.book == book && (includeShortSessions || countsAsSession(session))
+        if (matches(book, session) && (includeShortSessions || countsAsSession(session))
             && localDate(session.started) <= today)
             visitHours(session, [&](const QDate &day, int, qint64 milliseconds) {
                 if (day <= today)
@@ -444,12 +477,14 @@ BookTotal bookTotal(const ActivityRecords &records, const QString &book, const Q
     BookTotal total;
     const ActivitySession *latest = nullptr;
     for (const auto &session : records.sessions) {
-        if (session.book != book || localDate(session.started) > today)
+        if (!matches(book, session) || localDate(session.started) > today)
             continue;
         latest = &session;
         add(total, session, session.milliseconds);
     }
-    if (latest)
+    if (latest && book == QLatin1String(allBooksKey))
+        total.book = book;
+    else if (latest)
         describe(total, *latest, records);
     return total;
 }

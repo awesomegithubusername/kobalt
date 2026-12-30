@@ -32,6 +32,21 @@ QString plural(const char *one, const char *many, qint64 count)
     return strings::get(count == 1 ? one : many).arg(count);
 }
 
+QString readers(bool kobalt, bool kobo)
+{
+    if (!kobo)
+        return {};
+    return strings::get(kobalt ? "activity.readers_both" : "activity.reader_kobo");
+}
+
+QString withReaders(const QString &text, bool kobalt, bool kobo)
+{
+    const auto source = readers(kobalt, kobo);
+    if (source.isEmpty())
+        return text;
+    return text.isEmpty() ? source : text + QStringLiteral(" · ") + source;
+}
+
 QColor mix(const QColor &paper, const QColor &ink, qreal amount)
 {
     return QColor::fromRgbF(paper.redF() + (ink.redF() - paper.redF()) * amount,

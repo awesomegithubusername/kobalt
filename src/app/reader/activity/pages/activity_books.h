@@ -30,6 +30,8 @@ public:
     // A copy's number and source, the date that follows them, and the whole text.
     QHash<QString, QString> copyCaptions, copyDates, copyDescriptions;
     bool showCopySource = false;
+    // Set for the all-time list, which has its own band and row captions.
+    QString bandTitle;
     std::function<void(QDate, const QString &)> chosen;
     std::function<void()> hiddenRequested;
 

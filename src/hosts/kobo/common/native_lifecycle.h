@@ -75,6 +75,8 @@ public:
     bool requestRestart(const QString &message);
     // requestRestart on the running lifecycle, for callers that do not own it.
     static bool restart(const QString &message);
+    // Sleeps the device as the power button does.
+    static void sleepDevice();
     static bool suspended();
     static bool deviceSleeping();
     // PIN entry can own native rotation while the reader remains suspended.

@@ -249,6 +249,9 @@ struct ReaderLifecycle
     // replace it so captures keep their dates.
     std::function<qint64()> activityMilliseconds;
     std::function<bool()> suspended;
+    // Device power actions for the reading menu. The button shows only when the
+    // host supplies both.
+    std::function<void()> deviceSleep, deviceRestart;
     // Forget a pending destination such as Home when the reader stays open.
     std::function<void()> exitCancelled;
     // Publish after a background checkpoint or a final close. Acknowledge the

@@ -111,6 +111,11 @@ ActivityView::ActivityView(QWidget *parent, bool colorDisplay) : ui::Panel(paren
         detail = Detail::Hidden;
         arrange();
     };
+    // Every book over its whole history, with all of them together first.
+    totalsPage = new ActivityBooks(this, "activityTotals", "activityTotal", false);
+    totalsPage->bandTitle = strings::get("activity.all_time");
+    totalsPage->chosen = [this](QDate, const QString &key) { openBook(key); };
+    totalsPage->coversRequested = books->coversRequested;
     hiddenPage = new ActivityBooks(this, "activityHidden", "activityHiddenBook", false);
     hiddenPage->chosen = [this](QDate, const QString &key) {
         openBook(key);
@@ -133,12 +138,14 @@ ActivityView::ActivityView(QWidget *parent, bool colorDisplay) : ui::Panel(paren
     };
     // The sections are cells in the top bar, as the Library's views are. The
     // reading menu keeps the bottom edge for its own tabs.
-    const char *const names[] = { "Overview", "Calendar", "Books", "Records" };
+    const char *const names[] = { "Overview", "Calendar", "Books", "Totals", "Records" };
     const char *const labels[] = { "activity.tab_overview", "activity.tab_calendar",
-                                   "activity.tab_books", "activity.tab_records" };
+                                   "activity.tab_books", "activity.tab_totals",
+                                   "activity.tab_records" };
     const ui::ControlIcon icons[] = { ui::ControlIcon::Graph, ui::ControlIcon::Calendar,
-                                      ui::ControlIcon::Books, ui::ControlIcon::Crown };
-    for (int index = 0; index < 4; ++index) {
+                                      ui::ControlIcon::Books, ui::ControlIcon::Hourglass,
+                                      ui::ControlIcon::Crown };
+    for (int index = 0; index < 5; ++index) {
         auto *tab = new ui::CellButton(icons[index], header);
         tab->setObjectName(QString("activity%1Tab").arg(names[index]));
         tab->setAccessibleName(strings::get(labels[index]));
@@ -165,7 +172,7 @@ void ActivityView::reset()
     fullHistory = false;
     detail = bookReturn = Detail::None;
     calendar->reset();
-    for (auto *list : { books, hiddenPage, copiesPage })
+    for (auto *list : { books, totalsPage, hiddenPage, copiesPage })
         list->reset();
     milestonesPage->resetPage();
     bookPage->reset();
@@ -283,6 +290,28 @@ void ActivityView::setRecords(ActivityRecords value, activity::Summary computed)
     overview->setSummary(summary, records);
     calendar->setSummary(summary, records);
     books->setSummary(summary, records);
+    activity::MonthBooks every;
+    if (!summary.all.book.isEmpty()) {
+        auto all = summary.all;
+        all.title = strings::get("activity.all_books");
+        every.milliseconds = all.milliseconds;
+        every.books.append(all);
+        every.books += summary.totals;
+    }
+    totalsPage->copyCaptions.clear();
+    totalsPage->copyDates.clear();
+    for (const auto &book : every.books) {
+        totalsPage->copyCaptions.insert(
+                book.book,
+                activity_ui::plural("activity.day_count", "activity.days_count", book.days));
+        totalsPage->copyDates.insert(book.book,
+                                     QStringLiteral(" · ")
+                                             + english().toString(activity::localDate(book.last),
+                                                                  QStringLiteral("d MMM yyyy")));
+    }
+    totalsPage->setGroups(every.books.isEmpty() ? QVector<activity::MonthBooks>()
+                                                : QVector<activity::MonthBooks>{ every },
+                          0);
     if (detail == Detail::Copies || bookReturn == Detail::Copies)
         updateCopies();
     activity::MonthBooks hidden;
@@ -328,6 +357,7 @@ void ActivityView::setCurrentBook(const QString &book)
 void ActivityView::setCover(const QString &book, const QImage &cover, bool missing)
 {
     books->setCover(book, cover, missing);
+    totalsPage->setCover(book, cover, missing);
     hiddenPage->setCover(book, cover, missing);
     copiesPage->setCover(book, cover, missing);
 }
@@ -391,7 +421,7 @@ void ActivityView::arrange()
     const int titleWidth = ui::interfaceTextWidth(title->text(), ui::brandFont(chrome::titleText))
             + 2 * chrome::inset;
     const int cell = sub ? int(chrome::cellWidth)
-                         : qBound(int(chrome::compactCellWidth), (width() - titleWidth) / 5,
+                         : qBound(int(chrome::compactCellWidth), (width() - titleWidth) / 6,
                                   int(chrome::cellWidth));
     back->setGeometry(0, 0, cell, cellHeight);
     close->setGeometry(width() - cell, 0, cell, cellHeight);
@@ -399,13 +429,18 @@ void ActivityView::arrange()
     const bool ready = !loading && !unavailable && message->text().isEmpty();
     const bool book = detail == Detail::Book && ready;
     const bool hidden = records.hidden.contains(bookKey);
-    hideCell->setVisible(book);
+    // "All books" has no actions, and a book only Kobo's reader has read has
+    // no saved sessions to delete.
+    const bool every = bookKey == QLatin1String(activity::allBooksKey);
+    const bool saved =
+            book && !every && activity::bookTotal(records, bookKey, summary.today).kobalt;
+    hideCell->setVisible(book && !every);
     hideCell->setChecked(hidden);
     const auto hideLabel = strings::get(hidden ? "activity.show_book" : "activity.hide_book");
     hideCell->setAccessibleName(hideLabel);
     hideCell->setToolTip(hideLabel);
-    deleteCell->setVisible(book && bookKey != currentBook);
-    const int actions = book ? 1 + int(deleteCell->isVisibleTo(header)) : 0;
+    deleteCell->setVisible(saved && bookKey != currentBook);
+    const int actions = book && !every ? 1 + int(deleteCell->isVisibleTo(header)) : 0;
     deleteCell->setGeometry(width() - 2 * cell, 0, cell, cellHeight);
     hideCell->setGeometry(width() - cell * (1 + actions), 0, cell, cellHeight);
     const int tabsLeft = width() - cell * (sub ? 1 + actions : 1 + int(tabs.size()));
@@ -419,7 +454,7 @@ void ActivityView::arrange()
     const QRect body(0, bar, width(), height() - bar);
     message->setGeometry(body.adjusted(chrome::inset, 0, -chrome::inset, 0));
     message->setVisible(!ready);
-    const QVector<QWidget *> pages{ overview, calendar, books, recordsPage };
+    const QVector<QWidget *> pages{ overview, calendar, books, totalsPage, recordsPage };
     for (int index = 0; index < pages.size(); ++index) {
         pages[index]->setVisible(ready && !sub && int(current) == index);
         pages[index]->setGeometry(body);

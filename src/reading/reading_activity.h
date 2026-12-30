@@ -12,6 +12,9 @@ namespace kobalt::activity {
 inline constexpr qint64 sessionMinimum = 2 * 60 * 1000;
 bool countsAsSession(const ActivitySession &session);
 
+// A book key that stands for every book together.
+inline constexpr char allBooksKey[] = "*all";
+
 struct Streak
 {
     int days = 0;
@@ -24,6 +27,10 @@ struct BookTotal
     QString book, identity, sourceKey, title, author;
     qint64 milliseconds = 0;
     int sessions = 0;
+    // Which readers the sessions came from.
+    bool kobalt = false, kobo = false;
+    // Dates with a counted session; filled for the all-time list.
+    int days = 0;
     // UTC milliseconds of the first session's start and the last observation.
     qint64 first = 0, last = 0;
     // The saved percent, or -1 when the book has no saved record.
@@ -86,6 +93,10 @@ struct Summary
     QDate bestDayDate;
     int bestDayBooks = 0;
     QVector<Milestone> milestones;
+    // Each shown book over its whole history, the last read first, and all of
+    // them together.
+    QVector<BookTotal> totals;
+    BookTotal all;
 };
 
 struct Caption

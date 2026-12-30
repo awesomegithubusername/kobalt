@@ -1264,7 +1264,7 @@
 "settings.ignore_inactive_reading_time" = "Ignore inactive reading time";
 "settings.ignore_inactive_reading_time_description" = "Pause Kobalt's reading timer while the reading menu or Settings is open.";
 "settings.show_kobo_sessions" = "Show Kobo reading sessions";
-"settings.show_kobo_sessions_description" = "Include time from Kobo's own reader in Activity, marked (Kobo).";
+"settings.show_kobo_sessions_description" = "Include time from Kobo's own reader in Activity, marked Kobo.";
 "settings.never_ask_to_finish" = "Never ask whether the book is finished";
 "settings.never_ask_to_finish_description" = "Keep all books marked as reading when you reach the last page or close the book.";
 "settings.immediately_save_highlight" = "Immediately save highlight";
@@ -1689,6 +1689,17 @@
 "activity.tab_overview" = "OVERVIEW";
 "activity.tab_calendar" = "CALENDAR";
 "activity.tab_books" = "BOOKS";
+"activity.tab_totals" = "ALL TIME";
+"activity.all_time" = "All time";
+"activity.all_books" = "All books";
+"activity.day_count" = "%1 day";
+"activity.days_count" = "%1 days";
+"activity.reader_kobo" = "Kobo";
+"activity.readers_both" = "Kobalt + Kobo";
+"reader.power" = "Sleep or restart";
+"reader.power_description" = "Put your device to sleep, or save your place and restart it. Tap outside to cancel.";
+"reader.power_sleep" = "Sleep";
+"reader.power_restart" = "Restart";
 "activity.tab_records" = "RECORDS";
 /* The Activity row in Stats: today's reading. */
 "activity.row_started" = "Just started reading";

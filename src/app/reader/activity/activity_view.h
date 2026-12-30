@@ -20,12 +20,12 @@ class PagerBar;
 class StatsCell;
 
 // Activity: a full-screen view of the reading history with Overview,
-// Calendar, Books and Records tabs, and a page for each book. It shows what
+// Calendar, Books, All time and Records tabs, and a page for each book. It shows what
 // the reader hands it and reads nothing itself.
 class ActivityView final : public ui::Panel
 {
 public:
-    enum class Section { Overview, Calendar, Books, Records };
+    enum class Section { Overview, Calendar, Books, Totals, Records };
     ActivityView(QWidget *parent, bool colorDisplay);
     // Until the records arrive.
     void setLoading();
@@ -98,7 +98,7 @@ private:
     QLabel *message;
     class ActivityOverview *overview;
     class ActivityCalendar *calendar;
-    class ActivityBooks *books, *hiddenPage, *copiesPage;
+    class ActivityBooks *books, *totalsPage, *hiddenPage, *copiesPage;
     class ActivityRecordsPage *recordsPage;
     class ActivityBookPage *bookPage;
     class ActivityMilestones *milestonesPage;

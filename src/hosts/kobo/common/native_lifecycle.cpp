@@ -1094,6 +1094,17 @@ void NativeLifecycle::restartForPackageUpdate()
 }
 #endif
 
+void NativeLifecycle::sleepDevice()
+{
+    if (!active || active->blocked())
+        return;
+    const auto manager = symbol<void *(*)()>("_ZN22N3PowerWorkflowManager14sharedInstanceEv");
+    const auto toggle = symbol<void (*)(void *)>("_ZN22N3PowerWorkflowManager11toggleSleepEv");
+    auto *power = manager ? manager() : nullptr;
+    if (power && toggle)
+        toggle(power);
+}
+
 bool NativeLifecycle::restart(const QString &message)
 {
     return active && active->requestRestart(message);

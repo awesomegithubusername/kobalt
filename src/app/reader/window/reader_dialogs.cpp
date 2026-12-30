@@ -95,6 +95,37 @@ void Reader::askCacheEviction(bool allBooks)
     showFocusedDialog(evictionDialog);
 }
 
+void Reader::askPower()
+{
+    if (powerDialog || closing() || exitPending())
+        return;
+    auto *choice = new ui::ChoiceModal(this,
+                                       { strings::get("reader.power_description"),
+                                         strings::get("reader.power"),
+                                         {},
+                                         "powerPrompt" },
+                                       { strings::get("reader.power_sleep"), "powerSleep" },
+                                       { strings::get("reader.power_restart"), "powerRestart" });
+    powerDialog = choice;
+    choice->setObjectName("powerChoice");
+    const auto finish = [this, choice](const std::function<void()> &action) {
+        if (powerDialog != choice)
+            return;
+        powerDialog.clear();
+        choice->hide();
+        choice->deleteLater();
+        refresh();
+        if (action)
+            action();
+    };
+    choice->dismissed = [finish] { finish({}); };
+    connect(choice->secondaryButton(), &QPushButton::clicked, this,
+            [this, finish] { finish(services.lifecycle.deviceSleep); });
+    connect(choice->primaryButton(), &QPushButton::clicked, this,
+            [this, finish] { finish(services.lifecycle.deviceRestart); });
+    showFocusedDialog(choice);
+}
+
 void Reader::confirmCustomReplace(const std::function<void()> &proceed,
                                   const std::function<void()> &cancel)
 {
