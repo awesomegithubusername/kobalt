@@ -1690,7 +1690,6 @@
 "activity.tab_calendar" = "CALENDAR";
 "activity.tab_books" = "BOOKS";
 "activity.tab_totals" = "ALL TIME";
-"activity.all_time" = "All time";
 "activity.all_books" = "All books";
 "activity.day_count" = "%1 day";
 "activity.days_count" = "%1 days";
