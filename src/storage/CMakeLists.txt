@@ -6,6 +6,7 @@ add_library(kobalt_storage STATIC
     bookmark_store.cpp
     custom_pins.cpp
     highlight_store.cpp
+    nickel_sessions.cpp
     preview_store.cpp
     profile_database.cpp
     reader_storage.cpp

@@ -52,6 +52,7 @@ public:
     const QString &caption() const { return lastCaption; }
 
     void load();
+    bool showKoboSessions = false;
 
     void open(QWidget *parent, const std::function<QRect()> &bounds,
               const std::function<bool()> &colorDisplay, const QJsonObject &preferences,

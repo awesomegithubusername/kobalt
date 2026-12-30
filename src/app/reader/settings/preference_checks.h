@@ -14,6 +14,7 @@ enum class PreferenceCheck : std::size_t {
     IgnoreInactiveReadingTime,
     NeverAskToFinish,
     FineTypography,
+    ShowKoboSessions,
     Count
 };
 
@@ -63,6 +64,10 @@ inline constexpr std::array<PreferenceCheckSpec, preferenceCheckCount> preferenc
           PreferenceCheckRestore::ResetToDefault, "settingsFineTypography",
           strings::key("settings.fine_typography"),
           strings::key("settings.fine_typography_description"), ui::ControlIcon::Typography },
+        { PreferenceCheck::ShowKoboSessions, "show_kobo_reading_sessions", false,
+          PreferenceCheckRestore::ResetToDefault, "settingsShowKoboSessions",
+          strings::key("settings.show_kobo_sessions"),
+          strings::key("settings.show_kobo_sessions_description"), ui::ControlIcon::Clock },
 } };
 
 constexpr bool preferenceCheckSpecsOrdered()

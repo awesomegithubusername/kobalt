@@ -133,6 +133,11 @@ Kobo lock screens use the percentage shown in Stats.
 
 Activity shows the reading history.
 
+- On Kobo, Settings → Nitpicks → Show Kobo reading sessions also includes time from Kobo's own reader. It is off by default.
+  - Books from those sessions are marked (Kobo). Kobalt reads Nickel's database without changing it and does not copy the sessions into its own.
+  - Sessions overlapping a saved Kobalt session are left out, because Kobalt also reports its reading to Nickel. Sessions over 12 hours are left out too.
+  - Deleting activity cannot remove Kobo's sessions; use Hide from Books instead.
+
 - Open Stats and tap the Activity row under the three cells.
   - The row shows today's reading, such as "30 min today", "1h 30m today" or "Just started reading", and from two days the current streak.
   - It appears only when the full chart fits above it and part of the page stays visible. On a shorter screen, such as in landscape, a fourth column beside the cells opens Activity instead.

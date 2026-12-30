@@ -61,6 +61,8 @@ public:
     using Done = std::function<void(bool ok)>;
     explicit ActivityRecordStore(QString directory, QObject *parent = nullptr);
     ~ActivityRecordStore() override;
+    // KoboReader.sqlite, to include stock reader sessions; empty leaves them out.
+    QString nickelDatabase;
     // `excludeOpening` leaves out that opening's daily totals, so the reader
     // can add its own unsaved time without counting the saved part twice.
     // Only the newest load's result arrives.
@@ -79,7 +81,8 @@ public:
     // The same read, for callers already on a thread that may wait.
     static bool read(const QString &directory, const QString &excludeOpening, const QDate &date,
                      ActivityRecords *records, Scope scope = Scope::Full,
-                     const QMap<QDate, qint64> &unsaved = {});
+                     const QMap<QDate, qint64> &unsaved = {},
+                     const QString &nickelDatabase = {});
     static bool remove(const QString &directory, const QString &book, const QString &keepOpening);
 
 private:

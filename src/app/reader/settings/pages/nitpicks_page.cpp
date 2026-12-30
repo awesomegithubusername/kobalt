@@ -9,6 +9,7 @@
 #include "ui/controls/buttons/caption_button.h"
 #include "ui/controls/icons.h"
 #include "ui/controls/options/described_option.h"
+#include <QFile>
 #include <QVBoxLayout>
 #include <utility>
 
@@ -210,6 +211,9 @@ void NitpicksPage::build(QWidget *page, bool lightSupported, bool warmthSupporte
     section(page, rows, "settingsNitpicksProgressHeading",
             strings::get("settings.nitpicks_progress"));
     addPreferenceCheck(page, rows, PreferenceCheck::IgnoreInactiveReadingTime);
+    // Only a Kobo has the stock reader's database.
+    addPreferenceCheck(page, rows, PreferenceCheck::ShowKoboSessions)
+            ->setVisible(QFile::exists(QStringLiteral("/mnt/onboard/.kobo/KoboReader.sqlite")));
     auto *neverAsk = addPreferenceCheck(page, rows, PreferenceCheck::NeverAskToFinish);
     auto finishStyle = neverAsk->presentation();
     finishStyle.wrapLabel = true;

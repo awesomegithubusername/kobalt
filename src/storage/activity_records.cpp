@@ -1,4 +1,5 @@
 #include "activity_records.h"
+#include "nickel_sessions.h"
 #include "bookmark_store.h"
 #include "profile_database.h"
 #include "activity_days.h"
@@ -446,7 +447,7 @@ ActivityRecordStore::~ActivityRecordStore() = default;
 
 bool ActivityRecordStore::read(const QString &directory, const QString &excludeOpening,
                                const QDate &date, ActivityRecords *records, Scope scope,
-                               const QMap<QDate, qint64> &unsaved)
+                               const QMap<QDate, qint64> &unsaved, const QString &nickelDatabase)
 {
     ActivityRecords result;
     const bool ok = storage::profileTransaction(directory, [&](QSqlDatabase &db) {
@@ -461,6 +462,9 @@ bool ActivityRecordStore::read(const QString &directory, const QString &excludeO
         diagnostic("activity-read-failed", {}, DiagnosticSeverity::Warning);
         return false;
     }
+    // Outside the profile transaction, so Nickel is never read while it is held.
+    if (scope != Scope::Caption)
+        addNickelSessions(nickelDatabase, &result);
     *records = std::move(result);
     return true;
 }
@@ -609,8 +613,9 @@ void ActivityRecordStore::load(const QString &excludeOpening, const QDate &date,
     auto result = std::make_shared<ActivityRecords>();
     QPointer<ActivityRecordStore> guard(this);
     writer.post(
-            [directory = directory, excludeOpening, date, result, prepare, scope, unsaved] {
-                if (!read(directory, excludeOpening, date, result.get(), scope, unsaved))
+            [directory = directory, nickel = nickelDatabase, excludeOpening, date, result, prepare, scope,
+             unsaved] {
+                if (!read(directory, excludeOpening, date, result.get(), scope, unsaved, nickel))
                     return false;
                 if (prepare)
                     prepare(*result);
