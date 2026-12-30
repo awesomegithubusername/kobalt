@@ -58,6 +58,10 @@ SyncCoordinator::SyncCoordinator(Client &client, SyncNetworkFactory network, Con
             ++backgroundFailures_;
         connecting_ = authenticating_ = false;
         client_.cancel();
+        // Progress already synced, so slow sessions are not a failed sync.
+        // They stay queued.
+        if (sendingSessions_)
+            return complete(strings::get("kosync.up_to_date"));
         complete(strings::get(code), Outcome::TimedOut);
     });
 }
@@ -225,7 +229,7 @@ void SyncCoordinator::cancel(bool keepConnection)
         network_->cancel();
     if (!keepConnection)
         releaseConnection();
-    discovering_ = connecting_ = authenticating_ = uploading_ = comparing_ = false;
+    discovering_ = connecting_ = authenticating_ = uploading_ = comparing_ = sendingSessions_ = false;
     client_.cancel();
     deadline_.stop();
     readerRetry_.stop();
@@ -251,7 +255,7 @@ void SyncCoordinator::releaseConnection()
 void SyncCoordinator::complete(const QString &message, Outcome outcome)
 {
     stopAnnotations();
-    uploading_ = comparing_ = false;
+    uploading_ = comparing_ = sendingSessions_ = false;
     readerRetry_.stop();
     readerReady_ = {};
     if (context().queueSyncTime)
@@ -498,14 +502,21 @@ void SyncCoordinator::synced()
     uploading_ = false;
     if (!client_.recordSyncSuccess())
         return complete(strings::get("kosync.storage_error"));
-    // The final exchange has a two-second budget, so sessions wait for the
-    // next ordinary sync.
-    if (finalPhase_ == FinalPhase::Idle
-        && client_.uploadSessions([guard = QPointer<SyncCoordinator>(this), epoch = epoch_] {
-               if (guard && guard->epoch_ == epoch)
-                   guard->finishWithAnnotations(ProgressResult::Synced);
-           }))
-        return;
+    // Sessions go with every successful progress sync. After an older upload,
+    // the final exchange that follows sends them.
+    if (finalPhase_ != FinalPhase::WaitingForUpload) {
+        if (beforeSessionUpload)
+            beforeSessionUpload();
+        sendingSessions_ = true;
+        if (client_.uploadSessions([guard = QPointer<SyncCoordinator>(this), epoch = epoch_] {
+                if (guard && guard->epoch_ == epoch) {
+                    guard->sendingSessions_ = false;
+                    guard->finishWithAnnotations(ProgressResult::Synced);
+                }
+            }))
+            return;
+        sendingSessions_ = false;
+    }
     finishWithAnnotations(ProgressResult::Synced);
 }
 

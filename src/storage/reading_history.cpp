@@ -110,8 +110,7 @@ void ReadingHistory::stop(qint64 activeMilliseconds, const QString &position)
         pending.last().status = "completed";
         dirty = true;
         ++generation;
-        if (completed)
-            completed(pending.last().started, pending.last().milliseconds);
+        report(true);
     }
 }
 
@@ -121,6 +120,21 @@ void ReadingHistory::pause(qint64 activeMilliseconds, const QString &position)
         return;
     update(activeMilliseconds, position);
     paused = true;
+    // Android can kill a paused app, so hand the reading over now.
+    report();
+}
+
+void ReadingHistory::report(bool final)
+{
+    if (!reported || pending.isEmpty())
+        return;
+    auto &interval = pending.last();
+    // Whole seconds only. A part needs two seconds to hold two events.
+    qint64 part = (interval.milliseconds - interval.handedOver) / 1000 * 1000;
+    if (part < 2000)
+        part = 0;
+    if ((part || final) && reported(interval.observed - part, part, final))
+        interval.handedOver += part;
 }
 
 QString ReadingHistory::day() const

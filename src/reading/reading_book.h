@@ -261,6 +261,12 @@ private:
     // Where the current reading session began, as a fraction of the book.
     double sessionStart = -1;
     double bookFraction() const;
+
+public:
+    // Queues the open session's reading for the next upload.
+    void reportReading();
+
+private:
     // Other openings on this local date, loaded off the GUI thread.
     // The current opening is counted from memory to avoid checkpoint races.
     std::shared_ptr<std::atomic<qint64>> todayReading;

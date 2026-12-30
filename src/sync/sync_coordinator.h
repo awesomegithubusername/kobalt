@@ -47,6 +47,8 @@ public:
 
     using AnnotationDone = std::function<void(QString, AnnotationResult)>;
     std::function<void(QObject *, AnnotationDone)> annotations;
+    // Lets the owner queue the open session before sessions are uploaded.
+    std::function<void()> beforeSessionUpload;
     // After progress sync, keep temporary Wi-Fi until a started probe finishes.
     std::function<bool(Done)> discoverServer;
     bool busy() const;
@@ -125,7 +127,7 @@ private:
     FinalPhase finalPhase_ = FinalPhase::Idle;
     bool connecting_ = false, authenticating_ = false, uploading_ = false;
     bool discovering_ = false, releaseWifi_ = false, retryRead_ = false;
-    bool automaticCandidate_ = false, comparing_ = false;
+    bool automaticCandidate_ = false, comparing_ = false, sendingSessions_ = false;
     QString smartJumpFrom_;
     int backgroundFailures_ = 0;
 

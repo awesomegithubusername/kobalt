@@ -117,12 +117,17 @@ ReadingBook::ReadingBook(std::unique_ptr<ReaderSession> session, QString statePa
                                                    std::move(sourceKey), session_->title(),
                                                    session_->author(), this->utc);
     if (history)
-        history->completed = [this](qint64 startedMs, qint64 activeMs) {
-            const double from = std::exchange(sessionStart, -1);
-            if (from >= 0)
-                kosync::outbox::add(kosync::outbox::path(paths_.syncAccount()),
-                                    session_->syncDigest(), startedMs, activeMs, from,
-                                    bookFraction());
+        history->reported = [this](qint64 startedMs, qint64 activeMs, bool final) {
+            const double to = bookFraction();
+            const bool queued = sessionStart >= 0 && activeMs > 0
+                    && kosync::outbox::add(kosync::outbox::path(paths_.syncAccount()),
+                                           session_->syncDigest(), startedMs, activeMs,
+                                           sessionStart, to);
+            if (final)
+                sessionStart = -1;
+            else if (queued)
+                sessionStart = to;
+            return queued;
         };
     if (!this->bridge) {
         speed = std::make_unique<ReadingSpeed>();
@@ -222,6 +227,15 @@ void ReadingBook::retryFailedReadingSave(std::function<void(NativeActivityResult
         bridge->retryFailedReadingSave(std::move(done), mode);
     else if (done)
         done(NativeActivityResult::NotRequired);
+}
+
+void ReadingBook::reportReading()
+{
+    if (!history)
+        return;
+    if (activeReading.isValid() && !readingMenuPaused)
+        history->update(readingMilliseconds(), session_->state().value("position").toString());
+    history->report();
 }
 
 double ReadingBook::bookFraction() const

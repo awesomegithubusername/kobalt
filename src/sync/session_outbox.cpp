@@ -10,8 +10,8 @@
 namespace kobalt::kosync::outbox {
 namespace {
 constexpr int maxSessions = 500, batchSize = 50, scale = 10000;
-// The server drops shorter sessions and rejects longer events.
-constexpr qint64 minSeconds = 10, maxSeconds = 86400;
+// A part of a session needs two events. The server rejects longer ones.
+constexpr qint64 minSeconds = 2, maxSeconds = 86400;
 
 QJsonObject read(const QString &file)
 {

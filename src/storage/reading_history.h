@@ -19,8 +19,11 @@ public:
     ReadingHistory(QString directory, QString identity, QByteArray fingerprint, QString sourceKey,
                    QString title, QString author, UtcClock utc = {});
     ~ReadingHistory();
-    // Called once by stop() with the UTC start and the active time.
-    std::function<void(qint64 startedMs, qint64 activeMs)> completed;
+    // Receives the reading not handed over yet, so a sync can send it while the
+    // book stays open. Return false to get the same reading again later. final
+    // means the session ended, possibly with activeMs 0.
+    std::function<bool(qint64 startedMs, qint64 activeMs, bool final)> reported;
+    void report(bool final = false);
     void start(qint64 activeMilliseconds, const QString &position);
     void update(qint64 activeMilliseconds, const QString &position);
     void stop(qint64 activeMilliseconds, const QString &position);
@@ -71,6 +74,7 @@ private:
     {
         QString id, startPosition, endPosition, status;
         qint64 started = 0, observed = 0, milliseconds = 0;
+        qint64 handedOver = 0;
         QMap<QString, QMap<int, qint64>> hours;
     };
 

@@ -420,6 +420,7 @@ void KosyncController::initialize(ReadingPage &readingPage, const ReaderIntegrat
             features::enabled(preferences, features::Kosync) && client->signedIn()
                     && !book.usesNativeCloudSync(),
             &surface);
+    coordinator->beforeSessionUpload = [this] { book.reportReading(); };
     coordinator->discoverServer = [this](Coordinator::Done finished) {
         return detectServer(true, std::move(finished));
     };
