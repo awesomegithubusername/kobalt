@@ -4,7 +4,7 @@ on:
   push:
     branches: [bookorbit-sessions]
 permissions:
-  contents: read
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-24.04
@@ -26,3 +26,10 @@ jobs:
           name: kobalt-bookorbit-debug-apk
           path: build/android-*/android-build/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "test-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          build/android-*/android-build/build/outputs/apk/debug/*.apk
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          --title "Test APK $GITHUB_RUN_NUMBER" --prerelease
