@@ -112,8 +112,8 @@ Batch batch(const QString &file, const QString &deviceId)
     if (books.isEmpty())
         return result;
     result.body["deviceId"] = QString(deviceId).remove('{').remove('}');
-    result.body["deviceModel"] = "Kobalt";
-    result.body["pluginVersion"] = "kobalt";
+    result.body["deviceModel"] = QString("Kobalt");
+    result.body["pluginVersion"] = QString("kobalt");
     result.body["books"] = books;
     return result;
 }
