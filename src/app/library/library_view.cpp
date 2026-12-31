@@ -798,6 +798,12 @@ void LibraryView::showBookMenu(const QString &key)
                                         if (markBook)
                                             markBook(key, Book::Mark::Unread);
                                     }));
+    if (canSendBook && sendBook && canSendBook(key))
+        items.append(ui::actionItem(strings::get("library.send_to_bookorbit"),
+                                    "libraryBookMenuSend", ui::ControlIcon::Link, [this, key] {
+                                        closeOverlay();
+                                        sendBook(key);
+                                    }));
     if (book.nativeId.isEmpty())
         items.append(ui::actionItem(strings::get("library.remove_book"), "libraryBookMenuRemove",
                                     ui::ControlIcon::Trash, [this, key] { confirmRemove(key); }));

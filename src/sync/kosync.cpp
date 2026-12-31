@@ -706,6 +706,35 @@ void Client::sendSessionBatch(const QByteArray &document,
             false);
 }
 
+void Client::findBook(const QByteArray &document, const QString &title, const QString &author,
+                      std::function<void(bool, QString)> done)
+{
+    // BookOrbit lists a book it lacks for review, so it gets the name too.
+    QJsonObject book;
+    book["hash"] = QString::fromLatin1(document);
+    book["title"] = title.left(500);
+    book["authors"] = author.left(1000);
+    book["source"] = QString("file");
+    QJsonObject body;
+    body["deviceId"] = QString(deviceId_).remove('{').remove('}');
+    body["deviceModel"] = QString("Kobalt");
+    body["pluginVersion"] = QString("kobalt");
+    // Qt 5.2 has no initializer list for arrays.
+    QJsonArray hashes, books;
+    hashes.append(QString::fromLatin1(document));
+    books.append(book);
+    body["hashes"] = hashes;
+    body["books"] = books;
+    transport_.request(
+            "POST", "/plugin/match-check", server_, username_, key_, body,
+            [done](int, QJsonObject response, QString error) {
+                if (error.isEmpty() && !response.value("matches").isArray())
+                    error = strings::get("upload.unexpected_answer");
+                done(!response.value("matches").toArray().isEmpty(), error);
+            },
+            false);
+}
+
 bool Client::logout()
 {
     cancel();

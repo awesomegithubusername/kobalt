@@ -406,6 +406,7 @@
 "library.start_reading" = "Start reading";
 "library.mark_finished" = "Mark as finished";
 "library.mark_unread" = "Mark as unread";
+"library.send_to_bookorbit" = "Send to BookOrbit";
 "library.remove_book" = "Remove from library";
 /* Arguments: %1 */
 "library.remove_book_title" = "Remove “%1” from Library?";
@@ -2688,3 +2689,23 @@
 "sleep.follow_orientation" = "Follow reading orientation";
 "sleep.rotation_enabled" = "Your sleep screen will now also use landscape.";
 "sleep.rotation_disabled" = "Your sleep screen will only use portrait.";
+
+"upload.sending" = "Sending to BookOrbit…";
+"upload.sent" = "Sent. The book is now in BookOrbit’s Book Dock. Add it to a library there before sending it again, or you will get a second copy.";
+"upload.already_there" = "BookOrbit already has this book. Nothing was sent.";
+"upload.busy" = "Another book is still being sent. Try again when it has finished.";
+"upload.offline" = "No network connection. Connect to Wi-Fi and try again.";
+"upload.not_signed_in" = "Sign in to your BookOrbit server in the sync settings first.";
+"upload.unreadable" = "Kobalt could not read this book’s file.";
+/* Arguments: %1 */
+"upload.no_key" = "An API key is needed. In BookOrbit, create one with read and write access and the Book Dock permission. Then save it as the only text in this file:\n%1";
+"upload.key_refused" = "BookOrbit refused the API key. It may be mistyped or expired, or API keys may be turned off on the server.";
+"upload.key_forbidden" = "This API key may not send books. It needs read and write access and the Book Dock permission.";
+"upload.no_book_dock" = "Book Dock was not found at this server address.";
+"upload.too_large" = "This book is larger than the upload limit set on the server.";
+"upload.network_error" = "The connection failed or stopped responding. Check the Wi-Fi and the server, then try again.";
+/* Arguments: %1 */
+"upload.refused" = "BookOrbit did not accept the book: %1";
+/* Arguments: %1 */
+"upload.server_error" = "The server answered with error %1.";
+"upload.unexpected_answer" = "The server’s answer was not understood. Check that it is an up-to-date BookOrbit.";

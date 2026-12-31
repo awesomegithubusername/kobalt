@@ -95,6 +95,9 @@ public:
     // after authorization. Local EPUBs also match by content after a move.
     QString bookFor(const SavedWord &word) const;
     std::function<void(const QString &key, Book::Mark mark)> markBook;
+    // Offers sending a book to the sync server when canSendBook allows it.
+    std::function<bool(const QString &key)> canSendBook;
+    std::function<void(const QString &key)> sendBook;
     QStringList providerIds;
     CheckForUpdate checkForUpdate;
     UpdateChannelPreference updatePreference;

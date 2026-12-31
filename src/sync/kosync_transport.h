@@ -14,6 +14,8 @@ namespace kobalt::kosync {
 // GUI thread only. Includes DNS, retries, transfers and recent completions.
 // Native idle handling must not remove a connection that KOSync is using.
 bool networkInUse(int idleMilliseconds);
+// Marks a transfer made outside the transports, so Wi-Fi stays up for it.
+void holdNetwork(bool held);
 
 namespace detail {
 QString failure(const char *code, const char *phase, QJsonObject fields = {});

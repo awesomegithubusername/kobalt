@@ -1,4 +1,5 @@
 add_library(kobalt_sync STATIC
+    book_upload.cpp
     kosync.cpp
     kosync_lookup.cpp
     kosync_position.cpp

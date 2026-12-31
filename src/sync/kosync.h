@@ -183,6 +183,9 @@ public:
     // Sends the book's sessions that BookOrbit lacks. done runs whatever the
     // result. False means there is nothing to do and done will not run.
     bool uploadSessions(const SessionBook &book, std::function<void()> done);
+    // Asks BookOrbit whether a book in the library has this binary digest.
+    void findBook(const QByteArray &document, const QString &title, const QString &author,
+                  std::function<void(bool found, QString error)> done);
     // Independent transport so a clipping transfer cannot cancel a progress request.
     void clippings(detail::Transport &channel, const QByteArray &document, qint64 cursor,
                    const QJsonArray &uploads, detail::Transport::Response done,

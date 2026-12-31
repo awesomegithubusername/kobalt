@@ -8,6 +8,7 @@
 #include "app/library/library_view.h"
 #include "app/library/library_settings.h"
 #include "library/library_store.h"
+#include "sync/book_upload.h"
 #include "model/appearance.h"
 #include "reading/appearance_settings.h"
 #include "settings/preferences.h"
@@ -29,6 +30,7 @@
 #include <QApplication>
 #include <QDialog>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QImage>
 #include <QResizeEvent>
 #include <QTimer>
@@ -100,6 +102,8 @@ void StartScreen::buildLibrary()
         else
             store.setMark(key, mark);
     };
+    view->canSendBook = [this](const QString &key) { return canSendBook(key); };
+    view->sendBook = [this](const QString &key) { sendBook(key); };
     view->createSettings = [this] {
         auto host = controller ? controller->libraryServices(view->size()) : ReaderHostServices{};
         if (keyboard)
@@ -179,6 +183,45 @@ void StartScreen::buildLibrary()
                         scale.topInset);
     else
         fitLibrary();
+}
+
+ReaderHostServices StartScreen::uploadServices()
+{
+    return controller ? controller->libraryServices(view->size()) : ReaderHostServices{};
+}
+
+bool StartScreen::canSendBook(const QString &key)
+{
+    // Only an EPUB that Kobalt can read as a file. Kobo Store books have no
+    // extension and are encrypted.
+    const QFileInfo info(key);
+    if (info.suffix().compare(QLatin1String("epub"), Qt::CaseInsensitive) != 0 || !info.isFile())
+        return false;
+    const kosync::Client account(storage::Paths{ store.profileDirectory() }.syncAccount());
+    return account.signedIn() && account.bookOrbit();
+}
+
+void StartScreen::sendBook(const QString &key)
+{
+    const auto &books = store.index().books;
+    const auto found = books.constFind(key);
+    if (found == books.constEnd())
+        return;
+    const auto title = found->displayTitle();
+    if (bookUpload && bookUpload->busy())
+        return view->showNotice(title, strings::get("upload.busy"));
+    const auto host = uploadServices();
+    bookUpload = std::make_unique<kosync::BookUpload>(
+            storage::Paths{ store.profileDirectory() }.syncAccount(),
+            host.integrations.kosyncHttp ? host.integrations.kosyncHttp() : nullptr,
+            host.integrations.syncNetwork);
+    view->showNotice(title, strings::get("upload.sending"));
+    bookUpload->start({ key, found->name.isEmpty() ? QFileInfo(key).fileName() : found->name,
+                        found->title, found->author },
+                      [this, title](const QString &message) {
+                          if (view)
+                              view->showNotice(title, message);
+                      });
 }
 
 void StartScreen::applyTextSize()

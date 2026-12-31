@@ -26,6 +26,7 @@ struct NetworkUse
 {
     QSet<const detail::Transport *> transports;
     QElapsedTimer activity;
+    int holds = 0;
 
     NetworkUse() { activity.invalidate(); }
 };
@@ -104,7 +105,13 @@ bool networkInUse(int idleMilliseconds)
         if (transport->busy())
             return true;
     }
-    return use.activity.isValid() && use.activity.elapsed() < idleMilliseconds;
+    return use.holds > 0 || (use.activity.isValid() && use.activity.elapsed() < idleMilliseconds);
+}
+
+void holdNetwork(bool held)
+{
+    networkUse().holds += held ? 1 : -1;
+    networkUse().activity.start();
 }
 
 namespace detail {

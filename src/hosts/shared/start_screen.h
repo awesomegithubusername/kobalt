@@ -17,6 +17,11 @@ enum class OpeningStage;
 } // namespace kobalt
 
 namespace kobalt {
+namespace kosync {
+class BookUpload;
+}
+struct ReaderHostServices;
+
 namespace library {
 class LibraryView;
 class Store;
@@ -145,6 +150,10 @@ private:
     library::Store &store;
     WidgetCanvas *canvas = nullptr, *openingSurface = nullptr;
     library::LibraryView *view = nullptr;
+    std::unique_ptr<kosync::BookUpload> bookUpload;
+    ReaderHostServices uploadServices();
+    bool canSendBook(const QString &key);
+    void sendBook(const QString &key);
     std::function<qreal()> textScale;
     const QString fixedBookFolder;
     const QGraphicsItem::CacheMode proxyCache;
