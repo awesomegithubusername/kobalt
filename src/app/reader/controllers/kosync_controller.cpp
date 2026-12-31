@@ -259,6 +259,9 @@ bool KosyncController::detectServer(bool afterSync, std::function<void()> finish
                 if (settingsPage && (settingsPage->syncReady() || client->setupPending())
                     && settingsPage->server() == client->server()) {
                     settingsPage->setServerSystem(system);
+                    settingsPage->setSessionSending(client->bookOrbit(),
+                                                    client->sendKobaltSessions(),
+                                                    client->sendKoboSessions());
                     settingsPage->setSendMetadata(client->sendMetadata());
                 }
                 configureAnnotations();
@@ -274,6 +277,8 @@ void KosyncController::showSettings()
 {
     configureAnnotations();
     settingsPage->setServerType(client->serverType(), client->basicAuth());
+    settingsPage->setSessionSending(client->bookOrbit(), client->sendKobaltSessions(),
+                                    client->sendKoboSessions());
     settingsPage->setAccount(client->server(), client->username(), client->signedIn(),
                              client->mode(), client->serverSystemLabel(), client->setupPending());
     settingsPage->setLastSync(client->lastSync());
@@ -403,6 +408,9 @@ void KosyncController::initialize(ReadingPage &readingPage, const ReaderIntegrat
                         if (settingsPage && settingsPage->syncReady()) {
                             settingsPage->setServerType(client->serverType(), false);
                             settingsPage->setServerSystem(client->serverSystemLabel());
+                            settingsPage->setSessionSending(client->bookOrbit(),
+                                                            client->sendKobaltSessions(),
+                                                            client->sendKoboSessions());
                         }
                     }
                     const QPointer<KosyncController> guard(this);
@@ -420,7 +428,10 @@ void KosyncController::initialize(ReadingPage &readingPage, const ReaderIntegrat
             features::enabled(preferences, features::Kosync) && client->signedIn()
                     && !book.usesNativeCloudSync(),
             &surface);
-    coordinator->beforeSessionUpload = [this] { book.reportReading(); };
+    coordinator->beforeSessionUpload = [this] {
+        book.reportReading();
+        return kosync::Client::SessionBook{ session->syncDigest(), book.identity() };
+    };
     coordinator->discoverServer = [this](Coordinator::Done finished) {
         return detectServer(true, std::move(finished));
     };
@@ -693,6 +704,8 @@ void KosyncController::refreshAccount()
         settingsPage->setSendMetadata(client->sendMetadata());
         settingsPage->setDeviceName(client->customDeviceName(), client->defaultDeviceName());
         settingsPage->setServerType(client->serverType(), client->basicAuth());
+        settingsPage->setSessionSending(client->bookOrbit(), client->sendKobaltSessions(),
+                                        client->sendKoboSessions());
         settingsPage->setAccount(client->server(), client->username(), client->signedIn(),
                                  client->mode(), client->serverSystemLabel(),
                                  client->setupPending());
@@ -751,6 +764,12 @@ void KosyncController::attachPage(KosyncPage &panel)
         settingsPage->setDeviceName(client->customDeviceName(), client->defaultDeviceName());
         setStatus(strings::get(saved ? "kosync.device_name_saved" : "kosync.storage_error"));
     };
+    settingsPage->sessionSendingChanged = [this](bool kobalt, bool kobo) {
+        if (!client->setSendSessions(kobalt, kobo))
+            setStatus(strings::get("kosync.storage_error"));
+        settingsPage->setSessionSending(client->bookOrbit(), client->sendKobaltSessions(),
+                                        client->sendKoboSessions());
+    };
     settingsPage->serverTypeChanged = [this](kosync::ServerType type) {
         if (type == client->serverType() || coordinator->busy())
             return;
@@ -761,6 +780,8 @@ void KosyncController::attachPage(KosyncPage &panel)
         settingsPage->setSendMetadata(client->sendMetadata());
         settingsPage->setServerType(type, false);
         settingsPage->setServerSystem(client->serverSystemLabel());
+        settingsPage->setSessionSending(client->bookOrbit(), client->sendKobaltSessions(),
+                                        client->sendKoboSessions());
         setStatus({});
         detectServer();
     };
@@ -809,6 +830,9 @@ void KosyncController::attachPage(KosyncPage &panel)
                 [this](const QString &system) {
                     if (settingsPage)
                         settingsPage->setServerSystem(system);
+                    settingsPage->setSessionSending(client->bookOrbit(),
+                                                    client->sendKobaltSessions(),
+                                                    client->sendKoboSessions());
                 },
                 settingsPage->serverType());
     };
@@ -1482,6 +1506,9 @@ bool KosyncController::applyPosition(const QString &position)
                     callbacks.updateToolbar();
                     if (settingsPage) {
                         settingsPage->setServerType(client->serverType(), client->basicAuth());
+                        settingsPage->setSessionSending(client->bookOrbit(),
+                                                        client->sendKobaltSessions(),
+                                                        client->sendKoboSessions());
                         settingsPage->setAccount(client->server(), client->username(), true,
                                                  client->mode(), client->serverSystemLabel(),
                                                  client->setupPending());

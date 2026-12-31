@@ -155,6 +155,7 @@ void addNickelSessions(const QString &database, ActivityRecords *records)
                 continue;
             ActivitySession session;
             session.nickel = true;
+            session.contentId = it.key();
             session.started = start * 1000;
             session.observed = event.first * 1000;
             session.milliseconds = session.observed - session.started;

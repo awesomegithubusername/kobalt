@@ -46,6 +46,12 @@ LibrarySync::LibrarySync(const QString &path, const ReaderHostServices &host,
         refresh();
         status({});
     };
+    page.sessionSendingChanged = [this](bool kobalt, bool kobo) {
+        if (!client.setSendSessions(kobalt, kobo))
+            status(strings::get("kosync.storage_error"));
+        page.setSessionSending(client.bookOrbit(), client.sendKobaltSessions(),
+                               client.sendKoboSessions());
+    };
     page.serverTypeChanged = [this](kosync::ServerType type) {
         if (type == client.serverType() || coordinator.busy())
             return;
@@ -54,6 +60,8 @@ LibrarySync::LibrarySync(const QString &path, const ReaderHostServices &host,
         page.setServerType(type, false);
         page.setServerSystem(client.serverSystemLabel());
         page.setSendMetadata(client.sendMetadata());
+        page.setSessionSending(client.bookOrbit(), client.sendKobaltSessions(),
+                               client.sendKoboSessions());
         page.setAnnotations(client.canSyncAnnotations(), client.syncAnnotations());
         status({});
         detect();
@@ -68,6 +76,8 @@ LibrarySync::LibrarySync(const QString &path, const ReaderHostServices &host,
         if (!client.setSendMetadata(on))
             status(strings::get("kosync.storage_error"));
         page.setSendMetadata(client.sendMetadata());
+        page.setSessionSending(client.bookOrbit(), client.sendKobaltSessions(),
+                               client.sendKoboSessions());
     };
     page.deviceNameChanged = [this](const QString &name) {
         const bool ok = client.setDeviceName(name);
@@ -113,6 +123,8 @@ void LibrarySync::refresh()
                         client.setupAnnotations() || client.syncAnnotations());
     page.setFilenameMatching(client.filenameMatching());
     page.setSendMetadata(client.sendMetadata());
+    page.setSessionSending(client.bookOrbit(), client.sendKobaltSessions(),
+                           client.sendKoboSessions());
     page.setDeviceName(client.customDeviceName(), client.defaultDeviceName());
     page.setServerType(client.serverType(), client.basicAuth());
     page.setAccount(client.server(), client.username(), client.signedIn(), client.mode(),
@@ -154,6 +166,8 @@ void LibrarySync::detect()
                     return;
                 page.setServerSystem(system);
                 page.setSendMetadata(client.sendMetadata());
+                page.setSessionSending(client.bookOrbit(), client.sendKobaltSessions(),
+                                       client.sendKoboSessions());
                 page.setAnnotations(client.canSyncAnnotations(),
                                     client.setupAnnotations() || client.syncAnnotations());
                 panel.fitContent(panel.size());

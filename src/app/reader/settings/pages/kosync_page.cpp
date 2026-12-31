@@ -5,6 +5,7 @@
 #include "ui/dialogs/action_menu.h"
 #include "ui/controls/paged_text.h"
 #include "ui/controls/labels/private_text_label.h"
+#include <QFile>
 #include <QKeyEvent>
 #include "ui/controls/paging.h"
 #include "ui/dialogs/modal_overlay.h"
@@ -351,7 +352,7 @@ KosyncPage::KosyncPage(QWidget *parent, QWidget *overlayParent, KeyboardFactory 
                                });
     ui::setLook(identity_, ui::looks::outlined().size(chrome::labelText));
     signedIn->setAlignment(identity_, Qt::AlignVCenter);
-    progress_ = field("kosyncProgress", "kosync.progress", ControlIcon::Dictionary, [] { });
+    progress_ = field("kosyncProgress", "kosync.progress", ControlIcon::Dictionary, [] {});
     progress_->setCaption(strings::get("kosync.included"));
     progress_->setChevron(false);
     progress_->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -403,6 +404,16 @@ KosyncPage::KosyncPage(QWidget *parent, QWidget *overlayParent, KeyboardFactory 
         if (sendMetadataChanged)
             sendMetadataChanged(checked);
     });
+    kobaltSessionsOption_ = option("kosyncKobaltSessions", "kosync.send_kobalt_sessions",
+                                   "kosync.send_kobalt_sessions_description", ControlIcon::Clock);
+    koboSessionsOption_ = option("kosyncKoboSessions", "kosync.send_kobo_sessions",
+                                 "kosync.send_kobo_sessions_description", ControlIcon::Clock);
+    for (auto *check : { kobaltSessionsOption_, koboSessionsOption_ })
+        connect(check, &QCheckBox::clicked, this, [this] {
+            if (sessionSendingChanged)
+                sessionSendingChanged(kobaltSessionsOption_->isChecked(),
+                                      koboSessionsOption_->isChecked());
+        });
     modeButton_ =
             field("kosyncAutomatic", "kosync.mode", ControlIcon::Sync, [this] { showSchedule(); });
     scheduleRow_ = new ScheduleRow(this);
@@ -474,6 +485,7 @@ void KosyncPage::detach()
     serverTypeChanged = {};
     filenameMatchingChanged = {};
     sendMetadataChanged = {};
+    sessionSendingChanged = {};
     deviceNameChanged = {};
     loginRequested = {};
     cancelRequested = {};
@@ -609,10 +621,11 @@ void KosyncPage::setServerSystem(const QString &system)
 void KosyncPage::updateServerRows()
 {
     const bool automatic = serverType_ == kosync::ServerType::Automatic;
-    auto caption = strings::get(automatic ? "kosync.auto_detect"
-                                        : serverType_ == kosync::ServerType::Standard
-                                        ? "kosync.standard"
-                                        : "crosspoint.system");
+    auto caption = strings::get(
+            automatic                                              ? "kosync.auto_detect"
+                    : serverType_ == kosync::ServerType::Standard  ? "kosync.standard"
+                    : serverType_ == kosync::ServerType::BookOrbit ? "kosync.bookorbit"
+                                                                   : "crosspoint.system");
     // Long product names need the URL row's wrapping information line.
     const bool compact = automatic && syncReady() && !basicAuth_
             && (system_ == strings::get("crosspoint.system")
@@ -675,6 +688,16 @@ void KosyncPage::setFilenameMatching(bool enabled)
 void KosyncPage::setSendMetadata(bool enabled)
 {
     metadataOption_->setChecked(enabled);
+}
+
+void KosyncPage::setSessionSending(bool available, bool kobalt, bool kobo)
+{
+    kobaltSessionsOption_->setChecked(kobalt);
+    koboSessionsOption_->setChecked(kobo);
+    if (sessionsAvailable_ == available)
+        return;
+    sessionsAvailable_ = available;
+    updateCaptions();
 }
 
 void KosyncPage::clearPassword()
@@ -755,6 +778,10 @@ void KosyncPage::addSearchEntries(SettingsSearch &search, const QString &path)
     add(deviceNameButton_, device_->text());
     add(matchingButton_, device_->text());
     add(metadataOption_, device_->text());
+    if (sessionsAvailable_) {
+        add(kobaltSessionsOption_, device_->text());
+        add(koboSessionsOption_, device_->text());
+    }
     add(annotationsOption_, device_->text());
 }
 
@@ -767,7 +794,8 @@ void KosyncPage::reveal(const QString &name)
         || widget == logout_)
         navigate(View::Account);
     else if (widget == deviceNameButton_ || widget == matchingButton_ || widget == metadataOption_
-             || widget == annotationsOption_)
+             || widget == annotationsOption_ || widget == kobaltSessionsOption_
+             || widget == koboSessionsOption_)
         navigate(View::Device);
     else
         navigate(View::Main);
@@ -912,6 +940,11 @@ void KosyncPage::present()
     matchingButton_->setVisible(device);
     metadataOption_->setVisible(device || setup);
     annotationsOption_->setVisible(device || setup);
+    kobaltSessionsOption_->setVisible(sessionsAvailable_ && (device || setup));
+    // Only a Kobo has its reader's sessions.
+    koboSessionsOption_->setVisible(
+            sessionsAvailable_ && (device || setup)
+            && QFile::exists(QStringLiteral("/mnt/onboard/.kobo/KoboReader.sqlite")));
     annotationsOption_->setEnabled(crosspoint_ && !busy_);
     annotationsOption_->setDescription(
             strings::get(crosspoint_ ? "crosspoint.description" : "crosspoint.unsupported"));
@@ -933,6 +966,8 @@ void KosyncPage::present()
     for (auto *button : { undo_, later_ })
         button->setEnabled(!busy_);
     metadataOption_->setEnabled(!busy_);
+    kobaltSessionsOption_->setEnabled(!busy_);
+    koboSessionsOption_->setEnabled(!busy_);
     modeButton_->setEnabled(signedIn_ && !accountEdited_ && (!busy_ || cancel));
     logout_->setEnabled(signedIn_ && !busy_);
     if (!logout_->isEnabled() || nativeCloudSync_)
@@ -1017,7 +1052,7 @@ void KosyncPage::edit(int field)
     layout->addWidget(editor, 1);
     if (field == 2) {
         auto *reveal = ui::makeButton(row, layout, "kosyncPasswordReveal",
-                                      strings::get("kosync.show_password"), [] { });
+                                      strings::get("kosync.show_password"), [] {});
         reveal->setCheckable(true);
         ui::setLook(reveal, ui::looks::outlined().size(metrics::chrome::labelText));
         reveal->ensurePolished();
@@ -1495,6 +1530,8 @@ void KosyncPage::showChoices(bool serverType)
                      strings::get("kosync.crosspoint_description"));
         choices->add("kosyncTypeStandard", strings::get("kosync.standard"),
                      strings::get("kosync.standard_description"));
+        choices->add("kosyncTypeBookOrbit", strings::get("kosync.bookorbit"),
+                     strings::get("kosync.bookorbit_description"));
         choices->setCurrent(int(serverType_));
         choices->chosen = [this](int index) {
             dismissChoices();

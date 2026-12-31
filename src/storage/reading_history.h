@@ -19,10 +19,11 @@ public:
     ReadingHistory(QString directory, QString identity, QByteArray fingerprint, QString sourceKey,
                    QString title, QString author, UtcClock utc = {});
     ~ReadingHistory();
-    // Receives the reading not handed over yet, so a sync can send it while the
-    // book stays open. Return false to get the same reading again later. final
-    // means the session ended, possibly with activeMs 0.
-    std::function<bool(qint64 startedMs, qint64 activeMs, bool final)> reported;
+    // Receives the reading not handed over yet, with the start of its session,
+    // so a sync can note where it was read while the book stays open. Return
+    // false to get the same reading again later. final means the session
+    // ended, possibly with activeMs 0.
+    std::function<bool(qint64 sessionStartedMs, qint64 activeMs, bool final)> reported;
     void report(bool final = false);
     void start(qint64 activeMilliseconds, const QString &position);
     void update(qint64 activeMilliseconds, const QString &position);
@@ -43,7 +44,9 @@ public:
 
     // Capture on the owner thread. Complete only after the enclosing transaction.
     Snapshot snapshot();
+
     bool discardQueuedWrites() { return !writer || writer->discardQueued(); }
+
     bool saving() const;
     // Acknowledge completed background work without waiting or starting a write.
     bool savesSucceeded();

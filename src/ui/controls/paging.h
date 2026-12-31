@@ -38,14 +38,18 @@ public:
     int turnTarget(int direction) const;
     // Runs `turn` with -1 for the previous arrow and 1 for the next arrow.
     void onTurn(QObject *context, std::function<void(int direction)> turn);
+    // Adds cells that jump to the first and the last page.
+    void showEnds();
     InterfaceLabel *counter;
     CellButton *previous, *next;
+    CellButton *first = nullptr, *last = nullptr;
 
 protected:
     void paintEvent(QPaintEvent *) override;
     void resizeEvent(QResizeEvent *) override;
 
 private:
+    std::function<void(int)> turn_;
     int page = 0, count = 1;
     bool wrap = false, topDivider = true;
     QPointer<QLabel> continuationHint;

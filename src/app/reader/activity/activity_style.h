@@ -18,7 +18,7 @@ QString day(const QDate &date, bool year = false);
 // "42 min" or "6 h 10 min".
 QString duration(qint64 milliseconds);
 QString plural(const char *one, const char *many, qint64 count);
-// "Kobo" or "Kobalt + Kobo"; empty for a book read only in Kobalt.
+// "Kobalt", "Kobo" or "Kobo + Kobalt".
 QString readers(bool kobalt, bool kobo);
 // `text` with the readers after it, when there is something to say.
 QString withReaders(const QString &text, bool kobalt, bool kobo);

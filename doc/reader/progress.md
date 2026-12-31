@@ -151,6 +151,7 @@ Activity's five sections are cells in the top bar, beside the close cell.
 
 - Overview shows today's time, sessions and books, the current and best streak, this week's time per day and totals since the first reading day: hours, finished books, sessions, reading days, saved words and books read.
 - Calendar shows a month with each day's reading time, the current and longest streak and the month's total. On color displays, the month, year and Less to More legend use Accent Color from Theming. Color Variety uses the Calendar icon's color. Monochrome displays, the Monochrome choice and builds with calendar colors disabled use grayscale shading. The arrows go back to the first month with reading. In portrait, the yearly grid grows to use the available width while leaving room for the month's dates and reading times. A narrow day writes its time short, such as "45m".
+- Activity lists have arrows for the first and last pages. With Kobo sessions shown, rows name the readers under the session count.
 - All time lists every book once, over its whole history, with All books first. Tap a row for its sessions and time per day.
 - On Kobo, the reading menu's power button offers Sleep and Restart. Restart saves your place first.
 - Books lists each month's books with their covers, reading time, sessions and saved progress. Opening or reopening a book moves it to the top of that month's list, even before it counts as a session. Tap a book to open its page.

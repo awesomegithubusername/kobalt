@@ -1,5 +1,10 @@
 #include "kosync.h"
 #include "session_outbox.h"
+#include "storage/activity_records.h"
+#include <QDate>
+#include <QFile>
+#include <QFileInfo>
+#include <memory>
 #include <QJsonArray>
 #include "storage/reader_storage.h"
 #include "storage/record_writer.h"
@@ -173,6 +178,8 @@ QString Client::serverSystemLabel() const
 {
     if (serverType_ == ServerType::Standard)
         return strings::get("kosync.standard");
+    if (serverType_ == ServerType::BookOrbit)
+        return strings::get("kosync.bookorbit");
     const auto label = systemLabel(serverType_ == ServerType::Automatic && officialServer(server_)
                                            ? QStringLiteral("koreader")
                                            : serverSystem_);
@@ -247,8 +254,13 @@ Client::Client(QString accountPath, QObject *parent, QNetworkAccessManager *netw
             serverType_ = ServerType::Standard;
             fallbackPending_ = signedIn() && object.value("crosspoint_fallback").toBool();
             serverSystem_.clear();
+        } else if (type == "bookorbit") {
+            serverType_ = ServerType::BookOrbit;
+            serverSystem_ = type;
         }
     }
+    sendKobaltSessions_ = object.value("send_kobalt_sessions").toBool(true);
+    sendKoboSessions_ = object.value("send_kobo_sessions").toBool(false);
     deviceId_ = object.value("device_id").toString();
     if (!object.value("automatic").toBool())
         mode_ = object.value("manual_smart_sync").toBool(false) ? Mode::ManualSmartSync
@@ -284,6 +296,7 @@ Client::~Client() = default;
 
 void Client::cancel()
 {
+    ++sessionScan_;
     transport_.cancel();
 }
 
@@ -312,6 +325,7 @@ struct Account
     AnnotationChoice annotationChoice;
     ServerType type;
     bool setupPending, setupAnnotations, metadataChosen;
+    bool sendKobaltSessions, sendKoboSessions;
 };
 
 // Runs on the writer thread. Fields the client does not know are kept.
@@ -337,7 +351,17 @@ bool writeAccount(const QString &path, const Account &account)
         object.remove("server_type");
     else
         object["server_type"] = account.type == ServerType::Standard ? QStringLiteral("kosync")
+                : account.type == ServerType::BookOrbit              ? QStringLiteral("bookorbit")
                                                                      : QStringLiteral("crosspoint");
+    // Only a choice that differs from the default is stored.
+    if (account.sendKobaltSessions)
+        object.remove("send_kobalt_sessions");
+    else
+        object["send_kobalt_sessions"] = false;
+    if (account.sendKoboSessions)
+        object["send_kobo_sessions"] = true;
+    else
+        object.remove("send_kobo_sessions");
     if (account.system.isEmpty())
         object.remove("server_system");
     else
@@ -414,7 +438,9 @@ bool Client::save(const QUrl &server, const QString &username, const QByteArray 
                            type,
                            setup_.pending && !key.isEmpty(),
                            setup_.annotations,
-                           setup_.metadataChosen };
+                           setup_.metadataChosen,
+                           sendKobaltSessions_,
+                           sendKoboSessions_ };
     if (!accountWriter().writeNow(
                 [path = accountPath_, account] { return writeAccount(path, account); })) {
         storageError_ = message("kosync.storage_error");
@@ -468,7 +494,10 @@ bool Client::setServerType(ServerType type)
                 setup_.pending && !setup_.metadataChosen ? type == ServerType::CrossPoint
                                                          : sendMetadata_,
                 manualExplanation_, schedule_,
-                type == ServerType::CrossPoint ? QStringLiteral("crosspoint") : QString(), type);
+                type == ServerType::CrossPoint          ? QStringLiteral("crosspoint")
+                        : type == ServerType::BookOrbit ? QStringLiteral("bookorbit")
+                                                        : QString(),
+                type);
 }
 
 bool Client::setFilenameMatching(bool enabled)
@@ -514,30 +543,102 @@ bool Client::setManualExplanation(bool enabled)
                 sendMetadata_, enabled, schedule_, serverSystem_, serverType_);
 }
 
-bool Client::uploadSessions(std::function<void()> done)
+bool Client::setSendSessions(bool kobalt, bool kobo)
+{
+    if (kobalt == sendKobaltSessions_ && kobo == sendKoboSessions_)
+        return true;
+    const bool previousKobalt = sendKobaltSessions_, previousKobo = sendKoboSessions_;
+    sendKobaltSessions_ = kobalt;
+    sendKoboSessions_ = kobo;
+    if (!save(server_, username_, key_, mode_, lastSync_, deviceName_, filenameMatching_,
+              sendMetadata_, manualExplanation_, schedule_, serverSystem_, serverType_)) {
+        sendKobaltSessions_ = previousKobalt;
+        sendKoboSessions_ = previousKobo;
+        return false;
+    }
+    const auto file = outbox::path(accountPath_);
+    if (!kobalt)
+        outbox::forget(file, false);
+    if (!kobo)
+        outbox::forget(file, true);
+    return true;
+}
+
+bool Client::uploadSessions(const SessionBook &book, std::function<void()> done)
 {
     const auto file = outbox::path(accountPath_);
-    if (!signedIn() || serverSystem_ != "bookorbit" || basicAuth()
-        || !outbox::enable(file, server() + '\n' + username_))
+    if (!signedIn() || !bookOrbit() || (!sendKobaltSessions_ && !sendKoboSessions_)
+        || book.document.size() != 32 || !outbox::enable(file, server() + '\n' + username_))
         return false;
-    const auto batch = outbox::batch(file, deviceId_);
+    // The history and Kobo's database are read on the profile writer, after
+    // any save of the open session.
+    if (!sessions_)
+        sessions_ = new ActivityRecordStore(QFileInfo(accountPath_).path(), this);
+    sessions_->nickelDatabase =
+            sendKoboSessions_ ? QStringLiteral("/mnt/onboard/.kobo/KoboReader.sqlite") : QString();
+    const auto found = std::make_shared<QVector<outbox::Session>>();
+    const auto scan = ++sessionScan_;
+    sessions_->load(
+            QString(), QDate::currentDate(),
+            [found, book, kobalt = sendKobaltSessions_](ActivityRecords &records) {
+                QHash<QString, bool> same;
+                for (const auto &session : records.sessions) {
+                    if (!session.nickel) {
+                        if (!kobalt || session.identity != book.identity)
+                            continue;
+                    } else {
+                        // Only copied books. BookOrbit's own Kobo sync reports
+                        // the books it delivered, which Nickel names differently.
+                        if (!session.contentId.startsWith(QLatin1String("file:///")))
+                            continue;
+                        if (!same.contains(session.contentId)) {
+                            QFile copy(session.contentId.mid(7));
+                            same.insert(session.contentId,
+                                        copy.open(QIODevice::ReadOnly)
+                                                && documentDigest(copy) == book.document);
+                        }
+                        if (!same.value(session.contentId))
+                            continue;
+                    }
+                    found->append({ session.nickel, session.started, session.milliseconds,
+                                    session.observed });
+                }
+            },
+            [this, found, scan, document = book.document, done](bool ok, ActivityRecords) {
+                if (scan != sessionScan_)
+                    return;
+                if (ok)
+                    sendSessionBatch(document, found, done);
+                else
+                    done();
+            },
+            ActivityRecordStore::Scope::Full);
+    return true;
+}
+
+void Client::sendSessionBatch(const QByteArray &document,
+                              std::shared_ptr<const QVector<outbox::Session>> sessions,
+                              std::function<void()> done)
+{
+    const auto file = outbox::path(accountPath_);
+    const auto batch = outbox::batch(file, deviceId_, document, *sessions);
     if (batch.body.isEmpty())
-        return false;
+        return done();
     transport_.request(
             "POST", "/plugin/page-stats", server_, username_, key_, batch.body,
-            [file, ids = batch.ids, done](int, QJsonObject response, QString error) {
-                if (error.isEmpty())
-                    outbox::acknowledge(file, ids, response);
-                done();
+            [this, file, batch, sessions, done](int, QJsonObject response, QString error) {
+                // A long history takes several requests.
+                if (error.isEmpty() && outbox::acknowledge(file, batch, response))
+                    sendSessionBatch(batch.document, sessions, done);
+                else
+                    done();
             },
             false);
-    return true;
 }
 
 bool Client::logout()
 {
     cancel();
-    outbox::disable(outbox::path(accountPath_));
     return save(server_, username_, {}, Mode::Manual, lastSync_, deviceName_, filenameMatching_,
                 sendMetadata_, manualExplanation_, schedule_, serverSystem_, serverType_);
 }
@@ -637,8 +738,10 @@ void Client::login(const QString &server, const QString &username, const QString
     }
     transport_.cancelProbe();
     const auto url = serverUrl(server);
-    if (type != ServerType::Automatic || officialServer(url) || !detected) {
+    const bool orbit = type == ServerType::BookOrbit;
+    if ((type != ServerType::Automatic && !orbit) || officialServer(url) || !detected) {
         const auto system = type == ServerType::CrossPoint ? QStringLiteral("crosspoint")
+                : orbit                                    ? QStringLiteral("bookorbit")
                 : type == ServerType::Automatic && officialServer(url) ? QStringLiteral("koreader")
                                                                        : QString();
         if (detected)
@@ -648,11 +751,12 @@ void Client::login(const QString &server, const QString &username, const QString
     }
 
     transport_.discoverServer(url,
-                              [this, username, password, done, detected,
-                               login](const QUrl &resolved, const QString &system) {
+                              [this, username, password, done, detected, login, orbit,
+                               type](const QUrl &resolved, const QString &found) {
+                                  const auto system = orbit ? QStringLiteral("bookorbit") : found;
                                   detected(systemLabel(system));
-                                  loginAt(resolved, system, username, password, done,
-                                          ServerType::Automatic, system.isEmpty(), login);
+                                  loginAt(resolved, system, username, password, done, type,
+                                          system.isEmpty(), login);
                               });
 }
 
@@ -912,7 +1016,7 @@ void Client::push(const QByteArray &document, const Progress &progress, const Me
         done(message("kosync.unavailable"));
         return;
     }
-    const auto object = detail::encodeProgress(document, progress, deviceName(), deviceId_,
+    const auto object = detail::encodeProgress(document, progress, deviceName(), deviceId(),
                                                sendMetadata_ ? &metadata : nullptr);
     transport_.request(
             "PUT", "/syncs/progress", server_, username_, key_, object,

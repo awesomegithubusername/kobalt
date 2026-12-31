@@ -48,7 +48,7 @@ public:
     using AnnotationDone = std::function<void(QString, AnnotationResult)>;
     std::function<void(QObject *, AnnotationDone)> annotations;
     // Lets the owner queue the open session before sessions are uploaded.
-    std::function<void()> beforeSessionUpload;
+    std::function<Client::SessionBook()> beforeSessionUpload;
     // After progress sync, keep temporary Wi-Fi until a started probe finishes.
     std::function<bool(Done)> discoverServer;
     bool busy() const;

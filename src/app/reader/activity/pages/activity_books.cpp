@@ -40,8 +40,8 @@ using activity_ui::english;
 using activity_ui::levelColor;
 using activity_ui::plural;
 using activity_ui::prepareRows;
+using activity_ui::readers;
 using activity_ui::rowHeight;
-using activity_ui::withReaders;
 
 class ActivityBooks::BookRow final : public ui::Button
 {
@@ -71,10 +71,8 @@ public:
         copyCaption = caption;
         copyDate = date;
         // The "All books" row has no author to show.
-        author = withReaders(book.book == QLatin1String(activity::allBooksKey)
-                                     ? QString()
-                                     : authorCaption(book.author),
-                             book.kobalt, book.kobo);
+        author = book.book == QLatin1String(activity::allBooksKey) ? QString()
+                                                                   : authorCaption(book.author);
         setAccessibleName(book.title);
         setAccessibleDescription(caption);
         update();
@@ -89,6 +87,7 @@ public:
 
     activity::BookTotal book;
     QString copyCaption, copyDate;
+    bool showReaders = false;
     QDate month;
     QImage cover;
     bool missing = false;
@@ -110,8 +109,11 @@ protected:
         const auto sessions =
                 plural("activity.session_count", "activity.sessions_count", book.sessions)
                         .toUpper();
+        const auto source = showReaders ? readers(book.kobalt, book.kobo).toUpper() : QString();
         const int right = width() - chrome::inset;
-        const int textRight = right - qMax(figureWidth, ui::interfaceTextWidth(sessions, caption))
+        const int textRight = right
+                - qMax(qMax(figureWidth, ui::interfaceTextWidth(sessions, caption)),
+                       ui::interfaceTextWidth(source, caption))
                 - chrome::inset;
         // The cover, or until it arrives or without one, a frame with the
         // title's first letter.
@@ -192,6 +194,11 @@ protected:
         drawCaption(painter,
                     QRect(right - ui::px(400), baseline + ui::px(14), ui::px(400), captionHeight),
                     sessions, Qt::AlignRight | Qt::AlignTop, note);
+        if (!source.isEmpty())
+            drawCaption(painter,
+                        QRect(right - ui::px(400), baseline + ui::px(18) + captionHeight,
+                              ui::px(400), captionHeight),
+                        source, Qt::AlignRight | Qt::AlignTop, note);
     }
 
 private:
@@ -204,6 +211,7 @@ ActivityBooks::ActivityBooks(QWidget *parent, const QString &name, const QString
 {
     setObjectName(name);
     pager = new ui::PagerBar(this, name);
+    pager->showEnds();
     pager->onTurn(this, [this](int direction) { showPage(pager->turnTarget(direction)); });
     empty = new ui::InterfaceLabel(strings::get("activity.no_books"), this);
     empty->setObjectName(name + "Empty");
@@ -363,6 +371,7 @@ void ActivityBooks::showPage(int target)
                 caption = copyCaptions.value(book.book);
                 date = copyDates.value(book.book);
             }
+            row->showReaders = showReaders;
             row->setBook(book, caption, date);
             if (showCopySource)
                 row->setAccessibleDescription(copyDescriptions.value(book.book));

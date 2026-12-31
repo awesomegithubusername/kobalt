@@ -171,8 +171,13 @@ CrossPoint accepts up to 4,096 UTF-8 bytes per passage or note and 128 UTF-8 byt
 
 ## BookOrbit reading sessions
 
-On a BookOrbit server, finished reading sessions are uploaded after progress sync. There is no setting to turn this off yet.
+On a BookOrbit server, each successful progress sync (automatic, **Sync now** or the reading menu) also sends the open book's reading sessions. Other books' sessions go when those books sync. **Server type** can be set to **BookOrbit** when auto-detection fails. Open Account → Device and sync options to choose what to send; either or both.
 
-- Each manual or automatic sync sends the reading since the last one. The book can stay open, and this includes the sync at close and sleep. Recording starts after the first successful sync.
-- Leaving the app queues the reading for the next sync. A crash loses the reading since the last sync or pause. Signing out discards waiting sessions.
-- The Android background sync does not upload sessions.
+- **Send Kobalt reading sessions** is on by default. It sends the book's whole saved history once, then only new time.
+- **Send Kobo reading sessions** (Kobo only) is off by default. It does the same with Kobo's sessions for a book you copied to the device.
+  - Books delivered by BookOrbit's Kobo sync are skipped, because that sync reports them itself. So are sessions overlapping Kobalt's.
+- BookOrbit ignores an identical session sent again. Turn an option off and on to send its whole history again.
+- A session carries a position only if it was read while recording, after the first successful sync. Older sessions and Kobo's carry none.
+- A book BookOrbit does not have is tried again at its next sync.
+- The Android background sync does not upload sessions. A sync that stops to ask which position to keep sends them at the next sync.
+- Progress and sessions use the same device id, so BookOrbit's timeline shows the device name from **Device name**.

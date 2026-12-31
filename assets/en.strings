@@ -136,6 +136,12 @@
 "kosync.auto_description" = "Check which sync features your server supports.";
 "kosync.crosspoint_description" = "Use CrossPoint Sync even if Kobalt can't detect it.";
 "kosync.standard" = "Standard KOSync";
+"kosync.bookorbit" = "BookOrbit";
+"kosync.bookorbit_description" = "Sync reading progress and, if you choose, reading sessions.";
+"kosync.send_kobalt_sessions" = "Send Kobalt reading sessions";
+"kosync.send_kobalt_sessions_description" = "Send the open book's Kobalt reading sessions, past and new, after each sync.";
+"kosync.send_kobo_sessions" = "Send Kobo reading sessions";
+"kosync.send_kobo_sessions_description" = "Also send the open book's sessions from Kobo's reader, if you copied the book to your device.";
 "kosync.standard_description" = "Sync reading progress only. This turns off annotation sync.";
 "kosync.system_koreader" = "Official KOReader Sync";
 "kosync.system_cwa" = "Calibre-Web Automated (auto-detected)";
@@ -534,6 +540,8 @@
 "common.auto" = "Auto";
 "common.back" = "Back";
 "common.cancel" = "Cancel";
+"common.first_page" = "First page";
+"common.last_page" = "Last page";
 "common.ok" = "OK";
 "common.continue" = "Continue";
 "common.image" = "Image";
@@ -1694,7 +1702,8 @@
 "activity.day_count" = "%1 day";
 "activity.days_count" = "%1 days";
 "activity.reader_kobo" = "Kobo";
-"activity.readers_both" = "Kobalt + Kobo";
+"activity.reader_kobalt" = "Kobalt";
+"activity.readers_both" = "Kobo + Kobalt";
 "reader.power" = "Sleep or restart";
 "reader.power_description" = "Put your device to sleep, or save your place and restart it. Tap outside to cancel.";
 "reader.power_sleep" = "Sleep";

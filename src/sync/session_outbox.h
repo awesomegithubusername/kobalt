@@ -2,27 +2,50 @@
 #include <QByteArray>
 #include <QJsonObject>
 #include <QString>
-#include <QStringList>
+#include <QVector>
 
-// Finished reading sessions waiting for BookOrbit. The file exists only after a
-// successful sync with a BookOrbit account, so nothing is recorded otherwise.
-// GUI thread only.
+// What BookOrbit already has of each book's reading sessions, so that a sync
+// sends only the rest. The sessions themselves stay with their readers:
+// Kobalt's saved history and Kobo's database. GUI thread only.
 namespace kobalt::kosync::outbox {
 QString path(const QString &accountPath);
 // Creates the file, or empties it when the account changed.
 bool enable(const QString &file, const QString &account);
-void disable(const QString &file);
-// Positions are fractions of the book, 0 to 1.
-bool add(const QString &file, const QByteArray &document, qint64 startedMs, qint64 activeMs,
-         double from, double to);
+// Remembers where in the book a Kobalt session was read, as fractions from 0 to
+// 1. Kobalt's history does not record it.
+bool note(const QString &file, const QByteArray &document, qint64 sessionStartedMs, double from,
+          double to);
+// Forgets what one reader has sent, so that all of it is sent again.
+void forget(const QString &file, bool kobo);
+
+// One saved session, as its reader has it now.
+struct Session
+{
+    bool kobo = false;
+    qint64 startedMs = 0, activeMs = 0, observedMs = 0;
+};
+
+// The part of one session in a request.
+struct Part
+{
+    bool kobo = false;
+    QString key;
+    qint64 sentSeconds = 0, until = 0;
+    int page = 0;
+};
 
 struct Batch
 {
-    QJsonObject body; // empty when nothing is waiting
-    QStringList ids;
+    QByteArray document;
+    QJsonObject body; // empty when the server has everything
+    QVector<Part> parts;
 };
 
-Batch batch(const QString &file, const QString &deviceId);
-// Removes accepted sessions. Unmatched books stay, behind the others.
-bool acknowledge(const QString &file, const QStringList &ids, const QJsonObject &response);
+// The next sessions of one book with reading the server lacks. `sessions` are
+// oldest first.
+Batch batch(const QString &file, const QString &deviceId, const QByteArray &document,
+            const QVector<Session> &sessions);
+// Records an accepted batch. False if nothing was recorded, which includes a
+// book the server does not have.
+bool acknowledge(const QString &file, const Batch &batch, const QJsonObject &response);
 } // namespace kobalt::kosync::outbox

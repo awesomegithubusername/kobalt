@@ -172,7 +172,7 @@ public final class KosyncWork extends Worker {
             if (reply.retry) return Result.retry();
             JSONObject remote = progress(reply);
             if (remote == null) return Result.failure();
-            if (!mayUpload(job, remote, account.getString("device_id"))) return Result.success();
+            if (!mayUpload(job, remote, wireDeviceId(account))) return Result.success();
             if (remote.optString("progress").equals(job.getString("progress"))) {
                 recordSuccess(account, job);
                 return Result.success();
@@ -185,7 +185,7 @@ public final class KosyncWork extends Worker {
             JSONObject upload = new JSONObject();
             upload.put("document", document).put("progress", job.getString("progress"))
                     .put("percentage", job.getDouble("percentage")).put("device", job.getString("device"))
-                    .put("device_id", account.getString("device_id"));
+                    .put("device_id", wireDeviceId(account));
             if (account.optBoolean("send_metadata", false) && job.has("metadata")) {
                 JSONObject metadata = new JSONObject();
                 JSONObject saved = job.getJSONObject("metadata");
@@ -255,6 +255,14 @@ public final class KosyncWork extends Worker {
                 && expected.getBoolean("automatic") == account.getBoolean("automatic")
                 && expected.getString("match_method").equals(account.optString("match_method", "binary"))
                 && expected.getBoolean("send_metadata") == account.optBoolean("send_metadata", false);
+    }
+
+    // Matches the app: BookOrbit gets the device id without braces.
+    private static String wireDeviceId(JSONObject account) throws Exception {
+        String id = account.getString("device_id");
+        boolean bookOrbit = "bookorbit".equals(account.optString("server_system"))
+                && !account.getString("key").startsWith("Basic ");
+        return bookOrbit ? id.replace("{", "").replace("}", "") : id;
     }
 
     // Be stricter than an interactive sync: a background worker cannot ask

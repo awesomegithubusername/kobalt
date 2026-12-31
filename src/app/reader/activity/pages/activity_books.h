@@ -32,6 +32,8 @@ public:
     bool showCopySource = false;
     // Set for the all-time list, which has its own band and row captions.
     QString bandTitle;
+    // Whether rows say which readers read the book.
+    bool showReaders = false;
     std::function<void(QDate, const QString &)> chosen;
     std::function<void()> hiddenRequested;
 

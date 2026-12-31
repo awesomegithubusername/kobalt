@@ -289,6 +289,9 @@ void ActivityView::setRecords(ActivityRecords value, activity::Summary computed)
                              : QString());
     overview->setSummary(summary, records);
     calendar->setSummary(summary, records);
+    // The labels mean something once Kobo's sessions are included.
+    for (auto *list : { books, totalsPage, hiddenPage, copiesPage })
+        list->showReaders = summary.all.kobo;
     books->setSummary(summary, records);
     activity::MonthBooks every;
     if (!summary.all.book.isEmpty()) {

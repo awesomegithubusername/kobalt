@@ -178,6 +178,7 @@ ActivityBookPage::ActivityBookPage(QWidget *parent) : ActivityPage(parent)
     chart = new BookChart(this);
     sessionsBand = band("activitySessionsBand");
     pager = new ui::PagerBar(this, "activitySessions");
+    pager->showEnds();
     pager->onTurn(this, [this](int direction) { showSessions(pager->turnTarget(direction)); });
 }
 

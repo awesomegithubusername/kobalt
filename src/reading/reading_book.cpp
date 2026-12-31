@@ -117,17 +117,16 @@ ReadingBook::ReadingBook(std::unique_ptr<ReaderSession> session, QString statePa
                                                    std::move(sourceKey), session_->title(),
                                                    session_->author(), this->utc);
     if (history)
-        history->reported = [this](qint64 startedMs, qint64 activeMs, bool final) {
+        history->reported = [this](qint64 sessionMs, qint64 activeMs, bool final) {
             const double to = bookFraction();
-            const bool queued = sessionStart >= 0 && activeMs > 0
-                    && kosync::outbox::add(kosync::outbox::path(paths_.syncAccount()),
-                                           session_->syncDigest(), startedMs, activeMs,
-                                           sessionStart, to);
+            const bool noted = sessionStart >= 0 && activeMs > 0
+                    && kosync::outbox::note(kosync::outbox::path(paths_.syncAccount()),
+                                            session_->syncDigest(), sessionMs, sessionStart, to);
             if (final)
                 sessionStart = -1;
-            else if (queued)
+            else if (noted)
                 sessionStart = to;
-            return queued;
+            return noted;
         };
     if (!this->bridge) {
         speed = std::make_unique<ReadingSpeed>();
@@ -236,6 +235,8 @@ void ReadingBook::reportReading()
     if (activeReading.isValid() && !readingMenuPaused)
         history->update(readingMilliseconds(), session_->state().value("position").toString());
     history->report();
+    // A sync reads the saved history next.
+    history->save(true);
 }
 
 double ReadingBook::bookFraction() const

@@ -284,9 +284,14 @@ void PagerBar::arrange()
 {
     const int top = topDivider ? int(metrics::control::border) : 0;
     const int cell = metrics::chrome::cellWidth;
-    previous->setGeometry(0, top, cell, height() - top);
-    next->setGeometry(width() - cell, top, cell, height() - top);
-    counter->setGeometry(cell, top, qMax(1, width() - 2 * cell), height() - top);
+    const int side = first ? 2 * cell : cell;
+    if (first) {
+        first->setGeometry(0, top, cell, height() - top);
+        last->setGeometry(width() - cell, top, cell, height() - top);
+    }
+    previous->setGeometry(side - cell, top, cell, height() - top);
+    next->setGeometry(width() - side, top, cell, height() - top);
+    counter->setGeometry(side, top, qMax(1, width() - 2 * side), height() - top);
 }
 
 void PagerBar::paintEvent(QPaintEvent *)
@@ -312,13 +317,42 @@ void PagerBar::setPage(int page, int count, const QString &label, bool wrap, con
     updateHint();
     previous->setEnabled(count > 1 && (wrap || page > 0));
     next->setEnabled(count > 1 && (wrap || page + 1 < count));
+    if (first) {
+        first->setEnabled(page > 0);
+        last->setEnabled(page + 1 < count);
+    }
     setVisible(count > 1 || showSinglePage);
 }
 
 void PagerBar::onTurn(QObject *context, std::function<void(int direction)> turn)
 {
+    turn_ = turn;
     connect(previous, &QPushButton::clicked, context, [turn] { turn(-1); });
     connect(next, &QPushButton::clicked, context, [turn] { turn(1); });
+}
+
+void PagerBar::showEnds()
+{
+    if (first)
+        return;
+    first = new CellButton(ControlIcon::PreviousChapter, this);
+    first->setObjectName(previous->objectName() + "First");
+    first->setAccessibleName(strings::get("common.first_page"));
+    first->setRule(Qt::RightEdge);
+    last = new CellButton(ControlIcon::NextChapter, this);
+    last->setObjectName(next->objectName() + "Last");
+    last->setAccessibleName(strings::get("common.last_page"));
+    last->setRule(Qt::LeftEdge);
+    // A jump is a turn by more than one page.
+    connect(first, &QPushButton::clicked, this, [this] {
+        if (turn_)
+            turn_(-page);
+    });
+    connect(last, &QPushButton::clicked, this, [this] {
+        if (turn_)
+            turn_(count - 1 - page);
+    });
+    arrange();
 }
 
 int PagerBar::turnTarget(int direction) const
@@ -326,6 +360,8 @@ int PagerBar::turnTarget(int direction) const
     if (count <= 1 || direction == 0) {
         return page;
     }
+    if (qAbs(direction) > 1)
+        return qBound(0, page + direction, count - 1);
     const int target = page + (direction > 0 ? 1 : -1);
     if (wrap) {
         return target < 0 ? count - 1 : target >= count ? 0 : target;

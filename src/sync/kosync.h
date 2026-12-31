@@ -5,8 +5,16 @@
 #include "kosync_transport.h"
 #include <QDateTime>
 #include <functional>
+#include <memory>
+
+namespace kobalt {
+class ActivityRecordStore;
+}
 
 namespace kobalt::kosync {
+namespace outbox {
+struct Session;
+}
 enum class AnnotationChoice { Unset, Off, On };
 enum class AnnotationResult { Failed, RequestFailed, Committed };
 QUrl serverUrl(const QString &text);
@@ -66,7 +74,13 @@ public:
 
     bool basicAuth() const { return key_.startsWith("Basic "); }
 
-    QString deviceId() const { return deviceId_; }
+    // This device as the server knows it. BookOrbit refuses braces in the id
+    // of reading sessions and names them by the id progress was sent with, so
+    // both go without.
+    QString deviceId() const
+    {
+        return bookOrbit() ? QString(deviceId_).remove('{').remove('}') : deviceId_;
+    }
 
     QString deviceName() const { return deviceName_.isEmpty() ? defaultDeviceName_ : deviceName_; }
 
@@ -87,6 +101,15 @@ public:
     bool setSendMetadata(bool enabled);
 
     QString storageError() const { return storageError_; }
+
+    // Whether the server is a BookOrbit that accepts reading sessions.
+    bool bookOrbit() const { return serverSystem_ == "bookorbit" && !basicAuth(); }
+
+    bool sendKobaltSessions() const { return sendKobaltSessions_; }
+
+    bool sendKoboSessions() const { return sendKoboSessions_; }
+
+    bool setSendSessions(bool kobalt, bool kobo);
 
     using Done = std::function<void(QString error)>;
     using ServerDetected = std::function<void(const QString &label)>;
@@ -146,9 +169,17 @@ public:
     void annotationOfferShown();
 
     bool setSyncAnnotations(bool enabled);
-    // Sends waiting reading sessions to BookOrbit. done runs whatever the result.
-    // False means there is nothing to send and done will not run.
-    bool uploadSessions(std::function<void()> done);
+
+    // The book whose reading sessions are to be sent.
+    struct SessionBook
+    {
+        QByteArray document; // binary digest
+        QString identity; // in Kobalt's history
+    };
+
+    // Sends the book's sessions that BookOrbit lacks. done runs whatever the
+    // result. False means there is nothing to do and done will not run.
+    bool uploadSessions(const SessionBook &book, std::function<void()> done);
     // Independent transport so a clipping transfer cannot cancel a progress request.
     void clippings(detail::Transport &channel, const QByteArray &document, qint64 cursor,
                    const QJsonArray &uploads, detail::Transport::Response done,
@@ -160,6 +191,13 @@ public:
 
 private:
     void queueServerSystem();
+    void sendSessionBatch(const QByteArray &document,
+                          std::shared_ptr<const QVector<outbox::Session>> sessions,
+                          std::function<void()> done);
+    bool sendKobaltSessions_ = true, sendKoboSessions_ = false;
+    // Reads the saved sessions on the profile writer; made on first use.
+    ActivityRecordStore *sessions_ = nullptr;
+    quint64 sessionScan_ = 0;
     void loginAt(const QUrl &server, const QString &system, const QString &username,
                  const QString &password, Done done, ServerType type, bool probe, Login login);
     std::function<bool()> syncTimeWrite() const;

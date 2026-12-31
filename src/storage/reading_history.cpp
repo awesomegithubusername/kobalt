@@ -133,7 +133,7 @@ void ReadingHistory::report(bool final)
     qint64 part = (interval.milliseconds - interval.handedOver) / 1000 * 1000;
     if (part < 2000)
         part = 0;
-    if ((part || final) && reported(interval.observed - part, part, final))
+    if ((part || final) && reported(interval.started, part, final))
         interval.handedOver += part;
 }
 
@@ -355,7 +355,10 @@ public:
 
     bool acquire(QString *error)
     {
-        struct stat info{};
+        struct stat info
+        {
+        };
+
         if (descriptor < 0 || ::fstat(descriptor, &info) != 0 || !S_ISREG(info.st_mode))
             return false;
         int result;

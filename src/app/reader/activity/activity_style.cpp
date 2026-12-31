@@ -35,15 +35,16 @@ QString plural(const char *one, const char *many, qint64 count)
 QString readers(bool kobalt, bool kobo)
 {
     if (!kobo)
-        return {};
+        return strings::get("activity.reader_kobalt");
     return strings::get(kobalt ? "activity.readers_both" : "activity.reader_kobo");
 }
 
 QString withReaders(const QString &text, bool kobalt, bool kobo)
 {
-    const auto source = readers(kobalt, kobo);
-    if (source.isEmpty())
+    // Only Kobo's reading is worth pointing out in running text.
+    if (!kobo)
         return text;
+    const auto source = readers(kobalt, kobo);
     return text.isEmpty() ? source : text + QStringLiteral(" · ") + source;
 }
 

@@ -59,7 +59,7 @@ SyncCoordinator::SyncCoordinator(Client &client, SyncNetworkFactory network, Con
         connecting_ = authenticating_ = false;
         client_.cancel();
         // Progress already synced, so slow sessions are not a failed sync.
-        // They stay queued.
+        // The next sync sends them.
         if (sendingSessions_)
             return complete(strings::get("kosync.up_to_date"));
         complete(strings::get(code), Outcome::TimedOut);
@@ -229,7 +229,8 @@ void SyncCoordinator::cancel(bool keepConnection)
         network_->cancel();
     if (!keepConnection)
         releaseConnection();
-    discovering_ = connecting_ = authenticating_ = uploading_ = comparing_ = sendingSessions_ = false;
+    discovering_ = connecting_ = authenticating_ = uploading_ = comparing_ = sendingSessions_ =
+            false;
     client_.cancel();
     deadline_.stop();
     readerRetry_.stop();
@@ -505,10 +506,10 @@ void SyncCoordinator::synced()
     // Sessions go with every successful progress sync. After an older upload,
     // the final exchange that follows sends them.
     if (finalPhase_ != FinalPhase::WaitingForUpload) {
-        if (beforeSessionUpload)
-            beforeSessionUpload();
+        // Only the open book's sessions go with its progress.
+        const auto book = beforeSessionUpload ? beforeSessionUpload() : Client::SessionBook();
         sendingSessions_ = true;
-        if (client_.uploadSessions([guard = QPointer<SyncCoordinator>(this), epoch = epoch_] {
+        if (client_.uploadSessions(book, [guard = QPointer<SyncCoordinator>(this), epoch = epoch_] {
                 if (guard && guard->epoch_ == epoch) {
                     guard->sendingSessions_ = false;
                     guard->finishWithAnnotations(ProgressResult::Synced);

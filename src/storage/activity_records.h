@@ -22,6 +22,8 @@ struct ActivitySession
     Observation overviewObservation = Observation::None;
     // Read from the Kobo's own reader, not saved by Kobalt.
     bool nickel = false;
+    // Nickel's name for that book.
+    QString contentId;
 };
 
 // What Activity reads from the profile. Nothing here is written for it: the

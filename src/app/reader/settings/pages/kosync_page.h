@@ -45,6 +45,9 @@ public:
     void setDeviceName(const QString &name, const QString &defaultName);
     void setFilenameMatching(bool enabled);
     void setSendMetadata(bool enabled);
+    // `available` for a BookOrbit server.
+    void setSessionSending(bool available, bool kobalt, bool kobo);
+    std::function<void(bool kobalt, bool kobo)> sessionSendingChanged;
     std::function<void(bool)> annotationsChanged;
     void setAnnotations(bool available, bool enabled);
     std::function<void()> reviewRequested;
@@ -165,6 +168,8 @@ private:
     ui::CaptionButton *serverButton_, *typeButton_, *usernameButton_, *passwordButton_,
             *deviceNameButton_, *matchingButton_;
     ui::DescribedOption *metadataOption_, *annotationsOption_;
+    ui::DescribedOption *kobaltSessionsOption_, *koboSessionsOption_;
+    bool sessionsAvailable_ = false;
     bool crosspoint_ = false;
     bool bookAvailable_ = true;
     QPushButton *login_, *logout_, *sync_;

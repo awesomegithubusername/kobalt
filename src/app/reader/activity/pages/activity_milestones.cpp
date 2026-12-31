@@ -36,6 +36,7 @@ ActivityMilestones::ActivityMilestones(QWidget *parent) : ActivityPage(parent)
         phrases.append(phrase);
     }
     pager = new ui::PagerBar(this, "activityMilestones");
+    pager->showEnds();
     pager->onTurn(this, [this](int direction) {
         page = pager->turnTarget(direction);
         arrange();
