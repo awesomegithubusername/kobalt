@@ -263,7 +263,7 @@ private:
     double bookFraction() const;
 
 public:
-    // Queues the open session's reading for the next upload.
+    // Saves the open session's reading and place, for the next upload.
     void reportReading();
 
 private:

@@ -430,7 +430,21 @@ void KosyncController::initialize(ReadingPage &readingPage, const ReaderIntegrat
             &surface);
     coordinator->beforeSessionUpload = [this] {
         book.reportReading();
-        return kosync::Client::SessionBook{ session->syncDigest(), book.identity() };
+        kosync::Client::SessionBook open;
+        open.document = session->syncDigest();
+        open.identity = book.identity();
+        open.locate = [this](const QStringList &positions,
+                             std::function<void(QVector<double>)> found) {
+            session->bookmarkPages(positions, [this, found](const QVector<int> &pages) {
+                const int total = session->bookPages();
+                QVector<double> places;
+                for (const int page : pages)
+                    places.append(page < 0 || total <= 0 ? -1
+                                                         : qMin(1.0, double(page + 1) / total));
+                found(places);
+            });
+        };
+        return open;
     };
     coordinator->discoverServer = [this](Coordinator::Done finished) {
         return detectServer(true, std::move(finished));

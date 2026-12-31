@@ -177,7 +177,7 @@ On a BookOrbit server, each successful progress sync (automatic, **Sync now** or
 - **Send Kobo reading sessions** (Kobo only) is off by default. It does the same with Kobo's sessions for a book you copied to the device.
   - Books delivered by BookOrbit's Kobo sync are skipped, because that sync reports them itself. So are sessions overlapping Kobalt's.
 - BookOrbit ignores an identical session sent again. Turn an option off and on to send its whole history again.
-- A session carries a position only if it was read while recording, after the first successful sync. Older sessions and Kobo's carry none.
+- Kobalt sessions, old ones included, carry where they began and ended. Kobo's carry no position. A session sent earlier without one is not sent again.
 - A book BookOrbit does not have is tried again at its next sync.
 - The Android background sync does not upload sessions. A sync that stops to ask which position to keep sends them at the next sync.
 - Progress and sessions use the same device id, so BookOrbit's timeline shows the device name from **Device name**.

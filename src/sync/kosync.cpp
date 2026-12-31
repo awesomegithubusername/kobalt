@@ -1,6 +1,9 @@
 #include "kosync.h"
 #include "session_outbox.h"
+#include "storage/session_places.h"
 #include "storage/activity_records.h"
+#include <QTimer>
+#include <QPointer>
 #include <QDate>
 #include <QFile>
 #include <QFileInfo>
@@ -576,11 +579,23 @@ bool Client::uploadSessions(const SessionBook &book, std::function<void()> done)
         sessions_ = new ActivityRecordStore(QFileInfo(accountPath_).path(), this);
     sessions_->nickelDatabase =
             sendKoboSessions_ ? QStringLiteral("/mnt/onboard/.kobo/KoboReader.sqlite") : QString();
-    const auto found = std::make_shared<QVector<outbox::Session>>();
+
+    struct Found
+    {
+        std::shared_ptr<QVector<outbox::Session>> sessions =
+                std::make_shared<QVector<outbox::Session>>();
+        // Sessions whose place is not known yet, and their two positions each.
+        QVector<int> unplaced;
+        QStringList positions;
+    };
+
+    const auto found = std::make_shared<Found>();
     const auto scan = ++sessionScan_;
     sessions_->load(
             QString(), QDate::currentDate(),
-            [found, book, kobalt = sendKobaltSessions_](ActivityRecords &records) {
+            [found, book, kobalt = sendKobaltSessions_,
+             directory = QFileInfo(accountPath_).path()](ActivityRecords &records) {
+                const auto places = storage::places::load(directory);
                 QHash<QString, bool> same;
                 for (const auto &session : records.sessions) {
                     if (!session.nickel) {
@@ -600,20 +615,75 @@ bool Client::uploadSessions(const SessionBook &book, std::function<void()> done)
                         if (!same.value(session.contentId))
                             continue;
                     }
-                    found->append({ session.nickel, session.started, session.milliseconds,
-                                    session.observed });
+                    outbox::Session item;
+                    item.kobo = session.nickel;
+                    item.startedMs = session.started;
+                    item.activeMs = session.milliseconds;
+                    item.observedMs = session.observed;
+                    if (!session.nickel) {
+                        const auto place = places.value(session.started);
+                        item.from = place.from;
+                        item.to = place.to;
+                        if (item.from < 0 || item.to < 0) {
+                            found->unplaced.append(found->sessions->size());
+                            found->positions << session.startPosition << session.endPosition;
+                        }
+                    }
+                    found->sessions->append(item);
                 }
             },
-            [this, found, scan, document = book.document, done](bool ok, ActivityRecords) {
+            [this, found, scan, book, done](bool ok, ActivityRecords) {
                 if (scan != sessionScan_)
                     return;
-                if (ok)
-                    sendSessionBatch(document, found, done);
-                else
-                    done();
+                if (!ok)
+                    return done();
+                placeSessions(book, found->sessions, found->positions, found->unplaced, done);
             },
             ActivityRecordStore::Scope::Full);
     return true;
+}
+
+void Client::placeSessions(const SessionBook &book,
+                           std::shared_ptr<QVector<outbox::Session>> sessions,
+                           const QStringList &positions, const QVector<int> &unplaced,
+                           std::function<void()> done)
+{
+    if (unplaced.isEmpty() || !book.locate)
+        return sendSessionBatch(book.document, sessions, done);
+    auto *timeout = new QTimer(this);
+    timeout->setSingleShot(true);
+    const auto answered = std::make_shared<bool>(false);
+    const auto finish = [this, scan = sessionScan_, document = book.document, sessions, unplaced,
+                         done, answered,
+                         timer = QPointer<QTimer>(timeout)](const QVector<double> &places) {
+        if (*answered)
+            return;
+        *answered = true;
+        if (timer)
+            timer->deleteLater();
+        if (scan != sessionScan_)
+            return;
+        if (places.size() == 2 * unplaced.size()) {
+            QHash<qint64, storage::places::Place> learned;
+            for (int i = 0; i < unplaced.size(); ++i) {
+                auto &session = (*sessions)[unplaced.at(i)];
+                session.from = places.at(2 * i);
+                session.to = places.at(2 * i + 1);
+                if (session.from >= 0 && session.to >= 0)
+                    learned.insert(session.startedMs, { session.from, session.to });
+            }
+            storage::places::save(QFileInfo(accountPath_).path(), learned);
+        } else {
+            // A session is sent once, so one without its place waits for the
+            // next sync.
+            for (int i = unplaced.size() - 1; i >= 0; --i)
+                sessions->remove(unplaced.at(i));
+        }
+        sendSessionBatch(document, sessions, done);
+    };
+    connect(timeout, &QTimer::timeout, this, [finish] { finish({}); });
+    timeout->start(10000);
+    book.locate(positions, finish);
 }
 
 void Client::sendSessionBatch(const QByteArray &document,

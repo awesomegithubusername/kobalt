@@ -175,6 +175,9 @@ public:
     {
         QByteArray document; // binary digest
         QString identity; // in Kobalt's history
+        // Places positions in the open book, as fractions; -1 when it cannot.
+        // It may never answer, for example while the book closes.
+        std::function<void(QStringList, std::function<void(QVector<double>)>)> locate;
     };
 
     // Sends the book's sessions that BookOrbit lacks. done runs whatever the
@@ -191,6 +194,10 @@ public:
 
 private:
     void queueServerSystem();
+    // Finds where the sessions without a known place were read, then sends.
+    void placeSessions(const SessionBook &book, std::shared_ptr<QVector<outbox::Session>> sessions,
+                       const QStringList &positions, const QVector<int> &unplaced,
+                       std::function<void()> done);
     void sendSessionBatch(const QByteArray &document,
                           std::shared_ptr<const QVector<outbox::Session>> sessions,
                           std::function<void()> done);

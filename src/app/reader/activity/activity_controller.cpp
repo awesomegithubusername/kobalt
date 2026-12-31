@@ -1,3 +1,4 @@
+#include "storage/session_places.h"
 #include "activity_controller.h"
 #include "activity_view.h"
 #include "app/reader/navigation/chapter_graph.h"
@@ -399,8 +400,24 @@ void ActivityController::close()
 void ActivityController::mapBook(const QString &key)
 {
     const auto request = ++bookRequest;
-    if (!isOpen() || key != currentBookKey())
+    if (!isOpen())
         return;
+    const auto directory = book.paths().directory;
+    if (key != currentBookKey()) {
+        // Another book's layout is not loaded. It has the places found when it
+        // was read or last open.
+        const auto places = storage::places::load(directory);
+        ActivityOpenBook other;
+        other.book = key;
+        for (const auto &item : panel->bookSessions(key, currentDate())) {
+            const auto place = places.value(item.started);
+            if (!item.nickel && place.from >= 0 && place.to >= 0)
+                other.ranges.insert(item.started,
+                                    { int(place.from * 100 + 1e-6), int(place.to * 100 + 1e-6) });
+        }
+        panel->setOpenBook(other);
+        return;
+    }
     const auto sessions = panel->bookSessions(key, currentDate());
     QStringList positions;
     QVector<qint64> starts;
@@ -420,11 +437,12 @@ void ActivityController::mapBook(const QString &key)
         return;
     QPointer<ActivityController> guard(this);
     book.session()->bookmarkPages(
-            positions, [guard, request, starts, open](QVector<int> pages) mutable {
+            positions, [guard, request, starts, open, directory](QVector<int> pages) mutable {
                 if (!guard || !guard->isOpen() || guard->bookRequest != request
                     || !guard->panel->bookOpen(open.book) || pages.size() != 2 * starts.size())
                     return;
                 const int total = guard->book.session()->bookPages();
+                QHash<qint64, storage::places::Place> learned;
                 for (int index = 0; index < starts.size(); ++index) {
                     const int start = pages[2 * index], end = pages[2 * index + 1];
                     if (start < 0 || end < 0 || total <= 0)
@@ -432,7 +450,11 @@ void ActivityController::mapBook(const QString &key)
                     open.ranges.insert(
                             starts[index],
                             { pageProgressPercent(start, total), pageProgressPercent(end, total) });
+                    learned.insert(starts[index],
+                                   { qMin(1.0, double(start + 1) / total),
+                                     qMin(1.0, double(end + 1) / total) });
                 }
+                storage::places::save(directory, learned);
                 guard->panel->setOpenBook(open);
                 prepareRefresh(guard->panel);
                 guard->refresh();

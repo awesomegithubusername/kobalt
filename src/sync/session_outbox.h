@@ -11,10 +11,6 @@ namespace kobalt::kosync::outbox {
 QString path(const QString &accountPath);
 // Creates the file, or empties it when the account changed.
 bool enable(const QString &file, const QString &account);
-// Remembers where in the book a Kobalt session was read, as fractions from 0 to
-// 1. Kobalt's history does not record it.
-bool note(const QString &file, const QByteArray &document, qint64 sessionStartedMs, double from,
-          double to);
 // Forgets what one reader has sent, so that all of it is sent again.
 void forget(const QString &file, bool kobo);
 
@@ -23,6 +19,8 @@ struct Session
 {
     bool kobo = false;
     qint64 startedMs = 0, activeMs = 0, observedMs = 0;
+    // Where a Kobalt session began and ended in the book, when known.
+    double from = -1, to = -1;
 };
 
 // The part of one session in a request.
@@ -31,7 +29,7 @@ struct Part
     bool kobo = false;
     QString key;
     qint64 sentSeconds = 0, until = 0;
-    int page = 0;
+    int page = -1; // where it ended, when known
 };
 
 struct Batch

@@ -1,7 +1,7 @@
 #include "support/strings.h"
 #include "support/save_wait.h"
 #include "reading_book.h"
-#include "sync/session_outbox.h"
+#include "storage/session_places.h"
 #include "settings/text_presets.h"
 #include "appearance_settings.h"
 #include "settings/session_timeout.h"
@@ -120,8 +120,7 @@ ReadingBook::ReadingBook(std::unique_ptr<ReaderSession> session, QString statePa
         history->reported = [this](qint64 sessionMs, qint64 activeMs, bool final) {
             const double to = bookFraction();
             const bool noted = sessionStart >= 0 && activeMs > 0
-                    && kosync::outbox::note(kosync::outbox::path(paths_.syncAccount()),
-                                            session_->syncDigest(), sessionMs, sessionStart, to);
+                    && storage::places::note(paths_.directory, sessionMs, sessionStart, to);
             if (final)
                 sessionStart = -1;
             else if (noted)

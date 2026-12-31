@@ -87,21 +87,6 @@ bool enable(const QString &file, const QString &account)
     return write(file, object);
 }
 
-bool note(const QString &file, const QByteArray &document, qint64 sessionStartedMs, double from,
-          double to)
-{
-    auto object = read(file);
-    if (object.isEmpty() || document.size() != 32 || sessionStartedMs < 1000)
-        return false;
-    change(object, QString::fromLatin1(document), false, QString::number(sessionStartedMs / 1000),
-           [from, to](QJsonObject &session) {
-               if (!session.contains("from"))
-                   session["from"] = page(from);
-               session["to"] = page(to);
-           });
-    return write(file, object);
-}
-
 void forget(const QString &file, bool kobo)
 {
     auto object = read(file);
@@ -143,18 +128,18 @@ Batch batch(const QString &file, const QString &deviceId, const QByteArray &docu
         const qint64 start = sent ? qMax(qint64(record.value("until").toDouble()),
                                          session.observedMs / 1000 - seconds)
                                   : began;
-        int from = unknownPage, to = unknownPage, pages = unknownPages;
-        if (!session.kobo && record.contains("to")) {
-            from = record.contains("last") ? record.value("last").toInt()
-                                           : record.value("from").toInt();
-            to = record.value("to").toInt();
+        int from = unknownPage, to = unknownPage, pages = unknownPages, last = -1;
+        if (!session.kobo && session.from >= 0 && session.to >= 0) {
+            // A later part starts where the one before it ended.
+            from = record.contains("last") ? record.value("last").toInt() : page(session.from);
+            to = last = page(session.to);
             pages = scale;
         }
         // Two events carry both positions and never leave a gap that the
         // server would split into two sessions.
         events.append(event(from, start, seconds - 1, pages));
         events.append(event(to, start + seconds - 1, 1, pages));
-        result.parts.append({ session.kobo, key, total, start + seconds, to });
+        result.parts.append({ session.kobo, key, total, start + seconds, last });
     }
     if (events.isEmpty())
         return result;
@@ -183,7 +168,7 @@ bool acknowledge(const QString &file, const Batch &batch, const QJsonObject &res
                [&part](QJsonObject &session) {
                    session["sent"] = double(part.sentSeconds);
                    session["until"] = double(part.until);
-                   if (!part.kobo && session.contains("to"))
+                   if (part.page >= 0)
                        session["last"] = part.page;
                });
     return write(file, object);
