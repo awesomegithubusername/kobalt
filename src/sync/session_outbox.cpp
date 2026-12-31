@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSaveFile>
+#include <QStringList>
 #include <cmath>
 
 namespace kobalt::kosync::outbox {
@@ -163,7 +164,10 @@ Batch batch(const QString &file, const QString &deviceId, const QByteArray &docu
     result.body["deviceId"] = QString(deviceId).remove('{').remove('}');
     result.body["deviceModel"] = QString("Kobalt");
     result.body["pluginVersion"] = QString("kobalt");
-    result.body["books"] = QJsonArray{ book };
+    // Qt 5.2 has no initializer list for arrays.
+    QJsonArray books;
+    books.append(book);
+    result.body["books"] = books;
     return result;
 }
 
