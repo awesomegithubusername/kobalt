@@ -49,6 +49,10 @@ public:
     void setSessionSending(bool available, bool kobalt, bool kobo);
     std::function<void(bool kobalt, bool kobo)> sessionSendingChanged;
     std::function<void(bool)> annotationsChanged;
+    // Offers sending the open book to BookOrbit.
+    void setBookSending(bool sendable, bool sending);
+    std::function<void()> sendBookRequested;
+    void showSendResult(const QString &title, const QString &message);
     void setAnnotations(bool available, bool enabled);
     std::function<void()> reviewRequested;
     void setReviewCount(int count);
@@ -148,6 +152,10 @@ private:
     void dismissLogoutConfirmation();
     void showSchedule();
     QPointer<ui::ChoiceModal> logoutDialog_;
+    void dismissSendResult();
+    QPointer<ui::NoticeModal> sendDialog_;
+    ui::CaptionButton *sendBook_;
+    bool sendable_ = false, sending_ = false;
     void updateModeCaption();
     QPointer<ui::NoticeModal> choicesDialog_;
     QPointer<KosyncScheduleEditor> scheduleEditor_;

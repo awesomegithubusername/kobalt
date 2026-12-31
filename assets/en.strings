@@ -2690,6 +2690,7 @@
 "sleep.rotation_enabled" = "Your sleep screen will now also use landscape.";
 "sleep.rotation_disabled" = "Your sleep screen will only use portrait.";
 
+"upload.send_this_book" = "Send this book to BookOrbit";
 "upload.sending" = "Sending to BookOrbit…";
 "upload.sent" = "Sent. The book is now in BookOrbit’s Book Dock. Add it to a library there before sending it again, or you will get a second copy.";
 "upload.already_there" = "BookOrbit already has this book. Nothing was sent.";

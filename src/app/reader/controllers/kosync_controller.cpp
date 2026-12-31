@@ -19,6 +19,7 @@
 #include "ui/dialogs/action_menu.h"
 #include "ui/dialogs/choice_modal.h"
 #include "ui/style/look.h"
+#include <QFileInfo>
 #include <QLabel>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -331,6 +332,8 @@ void KosyncController::initialize(ReadingPage &readingPage, const ReaderIntegrat
     // this opening so a failed sample cannot make a sync suddenly due.
     intervalClock = ReadingTimer(std::move(clock));
     intervalClock.start();
+    uploadHttp = integrations.kosyncHttp;
+    uploadNetwork = integrations.syncNetwork;
     if (integrations.kosyncHttp)
         http = integrations.kosyncHttp();
     client = std::make_unique<kosync::Client>(book.paths().syncAccount(), nullptr, http.get());
@@ -710,6 +713,41 @@ void KosyncController::offerAnnotations()
         client->annotationOfferShown();
 }
 
+bool KosyncController::bookSendable() const
+{
+    // Only an EPUB that can be read as a file. Kobo Store books have no
+    // extension and are encrypted.
+    const QFileInfo file(session->syncPath());
+    return file.suffix().compare(QLatin1String("epub"), Qt::CaseInsensitive) == 0 && file.isFile();
+}
+
+void KosyncController::sendBook()
+{
+    if (!bookSendable() || !client->bookOrbit() || (upload && upload->busy()))
+        return;
+    const auto path = session->syncPath();
+    const auto title = session->title().trimmed();
+    // A copy can have a made-up name; the name the book came with is better.
+    auto name = QFileInfo(session->syncFilename()).fileName();
+    if (!name.endsWith(QLatin1String(".epub"), Qt::CaseInsensitive))
+        name = QFileInfo(path).fileName();
+    upload = std::make_unique<kosync::BookUpload>(
+            book.paths().syncAccount(), uploadHttp ? uploadHttp() : nullptr, uploadNetwork);
+    if (settingsPage)
+        settingsPage->setBookSending(true, true);
+    upload->start({ path, name, title, session->author().trimmed() },
+                  [this, title](const QString &message) {
+                      if (settingsPage)
+                          settingsPage->setBookSending(bookSendable(), false);
+                      if (settingsPage && settingsPage->isVisible())
+                          settingsPage->showSendResult(title, message);
+                      else if (callbacks.lifecycle().canRefresh()) {
+                          page->notice = message;
+                          page->update();
+                      }
+                  });
+}
+
 void KosyncController::refreshAccount()
 {
     configureAnnotations();
@@ -868,6 +906,8 @@ void KosyncController::attachPage(KosyncPage &panel)
     settingsPage->reviewRequested = [this] { reviewAnnotations(); };
     settingsPage->setReviewCount(reviews.size());
     settingsPage->syncRequested = [this] { synchronize(true); };
+    settingsPage->sendBookRequested = [this] { sendBook(); };
+    settingsPage->setBookSending(bookSendable(), upload && upload->busy());
     settingsPage->cancelRequested = [this] {
         if (!inlineSync)
             return;

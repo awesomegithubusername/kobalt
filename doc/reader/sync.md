@@ -184,7 +184,7 @@ On a BookOrbit server, each successful progress sync (automatic, **Sync now** or
 
 ## Sending a book to BookOrbit
 
-A book's menu in the Library offers **Send to BookOrbit** when the saved account is a BookOrbit server and Kobalt can read the book as an `.epub` file. Kobo Store books are encrypted and have no extension, so they are never offered. Android books that live in a library folder are not offered either, because Kobalt has no file path for them.
+While you read, the KOSync settings tab offers **Send this book to BookOrbit** under **Sync now**. Closing the book before it finishes abandons the upload. A book's menu in the Library offers **Send to BookOrbit** when the saved account is a BookOrbit server and Kobalt can read the book as an `.epub` file. Kobo Store books are encrypted and have no extension, so they are never offered. Android books that live in a library folder are not offered either, because Kobalt has no file path for them.
 
 Kobalt first asks `POST /api/v1/koreader/plugin/match-check` whether the server already has a book with the same binary digest. If it does not, the file goes to `POST /api/v1/book-dock/upload`. BookOrbit keeps it in Book Dock until you add it to a library. Sending it again before then makes a second copy. BookOrbit also lists a book that it was asked about and lacks under its KOReader books to review.
 

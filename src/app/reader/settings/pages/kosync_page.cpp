@@ -314,6 +314,12 @@ KosyncPage::KosyncPage(QWidget *parent, QWidget *overlayParent, KeyboardFactory 
             },
             true);
     sync_->setIconSize({ ui::px(46), ui::px(46) });
+    sendBook_ = field("kosyncSendBook", "upload.send_this_book", ControlIcon::Link, [this] {
+        if (sendBookRequested)
+            sendBookRequested();
+    });
+    sendBook_->setChevron(false);
+    sendBook_->setRule(ui::Edges(Qt::TopEdge) | Qt::BottomEdge);
     review_ = field("crosspointReviewChanges", "crosspoint.review", ControlIcon::Annotate, [this] {
         if (reviewRequested)
             reviewRequested();
@@ -495,6 +501,7 @@ void KosyncPage::detach()
     logoutRequested = {};
     syncRequested = {};
     reviewRequested = {};
+    sendBookRequested = {};
 }
 
 void KosyncPage::setNativeCloudSync(const NativeSyncPolicy &policy, ReaderBrand brand)
@@ -765,6 +772,8 @@ void KosyncPage::addSearchEntries(SettingsSearch &search, const QString &path)
         return;
     }
     add(sync_);
+    if (sendable_ && sessionsAvailable_)
+        add(sendBook_);
     add(modeButton_);
     if (mode_ == kosync::Mode::Automatic)
         add(scheduleRow_);
@@ -901,6 +910,8 @@ void KosyncPage::present()
         button->parentWidget()->setVisible(visible);
         button->setEnabled(visible && !busy_);
     };
+    sendBook_->setVisible(main && sessionsAvailable_ && sendable_);
+    sendBook_->setEnabled(!busy_ && !sending_);
     review_->setVisible(main && reviewCount_ > 0 && !pending);
     review_->setEnabled(!busy_);
     sync_->parentWidget()->setVisible(main);
@@ -1484,8 +1495,41 @@ void KosyncPage::dismissLogoutConfirmation()
     }
 }
 
+void KosyncPage::setBookSending(bool sendable, bool sending)
+{
+    sendable_ = sendable;
+    sending_ = sending;
+    sendBook_->setCaption(strings::get(sending ? "upload.sending" : "upload.send_this_book"));
+    present();
+}
+
+void KosyncPage::showSendResult(const QString &title, const QString &message)
+{
+    dismissSendResult();
+    auto *dialog = new ui::NoticeModal(overlayParent_, { message, title, {} },
+                                       { strings::get("common.ok"), "kosyncSendOk" });
+    sendDialog_ = dialog;
+    dialog->setObjectName("kosyncSendResult");
+    const auto dismiss = [this] { dismissSendResult(); };
+    dialog->dismissed = dismiss;
+    connect(dialog->primaryButton(), &QPushButton::clicked, this, dismiss);
+    dialog->show();
+    dialog->raise();
+    dialog->primaryButton()->setFocus();
+}
+
+void KosyncPage::dismissSendResult()
+{
+    if (sendDialog_) {
+        sendDialog_->hide();
+        sendDialog_->deleteLater();
+        sendDialog_.clear();
+    }
+}
+
 void KosyncPage::dismissEditor()
 {
+    dismissSendResult();
     dismissLogoutConfirmation();
     dismissChoices();
     if (scheduleEditor_)

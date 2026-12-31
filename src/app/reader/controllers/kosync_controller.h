@@ -3,6 +3,7 @@
 #include "platform/api/reader_brand.h"
 #include "reading/reading_timer.h"
 #include "reading/crosspoint.h"
+#include "sync/book_upload.h"
 #include "sync/sync_coordinator.h"
 #include <QPointer>
 #include <QTimer>
@@ -141,6 +142,12 @@ private:
     std::unique_ptr<QNetworkAccessManager> http;
     std::unique_ptr<kosync::Client> client;
     std::unique_ptr<kosync::SyncCoordinator> coordinator;
+    // Sending the open book; closing the book abandons it.
+    std::unique_ptr<kosync::BookUpload> upload;
+    std::function<std::unique_ptr<QNetworkAccessManager>()> uploadHttp;
+    SyncNetworkFactory uploadNetwork;
+    bool bookSendable() const;
+    void sendBook();
     QTimer openingGrace;
     ReadingTimer intervalClock;
     std::function<void(bool)> presentationReady;
