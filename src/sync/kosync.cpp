@@ -591,6 +591,7 @@ bool Client::uploadSessions(const SessionBook &book, std::function<void()> done)
 
     const auto found = std::make_shared<Found>();
     const auto scan = ++sessionScan_;
+    sessionsFailed_ = false;
     sessions_->load(
             QString(), QDate::currentDate(),
             [found, book, kobalt = sendKobaltSessions_,
@@ -635,8 +636,10 @@ bool Client::uploadSessions(const SessionBook &book, std::function<void()> done)
             [this, found, scan, book, done](bool ok, ActivityRecords) {
                 if (scan != sessionScan_)
                     return;
-                if (!ok)
+                if (!ok) {
+                    sessionsFailed_ = true;
                     return done();
+                }
                 placeSessions(book, found->sessions, found->positions, found->unplaced, done);
             },
             ActivityRecordStore::Scope::Full);
@@ -698,12 +701,77 @@ void Client::sendSessionBatch(const QByteArray &document,
             "POST", "/plugin/page-stats", server_, username_, key_, batch.body,
             [this, file, batch, sessions, done](int, QJsonObject response, QString error) {
                 // A long history takes several requests.
-                if (error.isEmpty() && outbox::acknowledge(file, batch, response))
+                if (error.isEmpty() && outbox::acknowledge(file, batch, response)) {
                     sendSessionBatch(batch.document, sessions, done);
-                else
+                } else {
+                    sessionsFailed_ = true;
                     done();
+                }
             },
             false);
+}
+
+void Client::syncStoredBook(const StoredBook &book, std::function<void(QString)> done)
+{
+    SessionBook sessions;
+    sessions.document = book.document;
+    sessions.identity = book.identity;
+    const auto then = [this, book, done] {
+        if (sessionsFailed_)
+            return done(strings::get("upload.sessions_failed"));
+        pushStoredPosition(book, done);
+    };
+    sessionsFailed_ = false;
+    if (!uploadSessions(sessions, then))
+        pushStoredPosition(book, done);
+}
+
+void Client::pushStoredPosition(const StoredBook &book, std::function<void(QString)> done)
+{
+    struct Saved
+    {
+        Progress progress;
+        qint64 readMs = 0;
+    };
+
+    const auto saved = std::make_shared<Saved>();
+    if (!sessions_)
+        sessions_ = new ActivityRecordStore(QFileInfo(accountPath_).path(), this);
+    sessions_->load(
+            QString(), QDate::currentDate(),
+            [saved, paths = book.paths, identity = book.identity](ActivityRecords &records) {
+                const auto state = storage::readBookState(paths, identity).object;
+                if (state.value("book").toString() != identity)
+                    return;
+                saved->progress.position = state.value("position").toString();
+                saved->progress.percentage = state.contains("book_fraction")
+                        ? state.value("book_fraction").toDouble()
+                        : state.value("percent").toDouble() / 100;
+                // When this position was reached.
+                for (const auto &session : records.sessions) {
+                    if (!session.nickel && session.identity == identity)
+                        saved->readMs = qMax(saved->readMs, session.started + session.observed);
+                }
+            },
+            [this, saved, book, done](bool ok, ActivityRecords) {
+                if (!ok)
+                    return done(strings::get("upload.sessions_failed"));
+                // The device's reader may have moved on since Kobalt saved.
+                if (saved->progress.position.isEmpty() || !saved->readMs
+                    || (book.native && book.openedMs > saved->readMs + 10 * 60 * 1000))
+                    return done({});
+                pull(
+                        book.progressDocument,
+                        [this, saved, book, done](const Progress &remote, const QString &error) {
+                            if (!error.isEmpty())
+                                return done(error);
+                            if (remote.found && remote.timestamp * 1000 >= saved->readMs)
+                                return done({});
+                            push(book.progressDocument, saved->progress, book.metadata, done);
+                        },
+                        false);
+            },
+            ActivityRecordStore::Scope::Full);
 }
 
 void Client::findBook(const QByteArray &document, const QString &title, const QString &author,

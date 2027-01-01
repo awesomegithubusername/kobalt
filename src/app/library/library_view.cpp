@@ -798,6 +798,12 @@ void LibraryView::showBookMenu(const QString &key)
                                         if (markBook)
                                             markBook(key, Book::Mark::Unread);
                                     }));
+    if (canSendBook && syncBook && canSendBook(key))
+        items.append(ui::actionItem(strings::get("upload.sync_book"), "libraryBookMenuSync",
+                                    ui::ControlIcon::Refresh, [this, key] {
+                                        closeOverlay();
+                                        syncBook(key);
+                                    }));
     if (canSendBook && sendBook && canSendBook(key))
         items.append(ui::actionItem(strings::get("library.send_to_bookorbit"),
                                     "libraryBookMenuSend", ui::ControlIcon::Link, [this, key] {
@@ -824,6 +830,44 @@ void LibraryView::showMenu(ui::ActionMenu *menu, const char *name)
     menu->show();
     menu->raise();
     menu->setFocus();
+}
+
+QStringList LibraryView::shelfKeys() const
+{
+    QMap<QString, QString> byTitle;
+    for (auto book = index.books.cbegin(); book != index.books.cend(); ++book) {
+        if (visibleBook(book.key()))
+            byTitle.insert(book->displayTitle().toLower() + QChar(0) + book.key(), book.key());
+    }
+    return byTitle.values();
+}
+
+void LibraryView::showActions(const QString &title, const QString &detail,
+                              const QVector<ui::ActionMenuItem> &items)
+{
+    closeOverlay();
+    ui::ActionMenuHeader header;
+    header.title = title;
+    header.detail = detail;
+    showMenu(new ui::ActionMenu(this, header, items), "libraryBookOrbitMenu");
+}
+
+void LibraryView::showProgress(const QString &title, const QString &message,
+                               std::function<void()> stopped)
+{
+    closeOverlay();
+    hideSearchKeyboard();
+    auto *notice = new ui::NoticeModal(this, { message, title, {} },
+                                       { strings::get("upload.stop"), "libraryProgressStop" });
+    const auto stop = [this, stopped = std::move(stopped)] {
+        // Closing the dialog can release this handler.
+        const auto run = stopped;
+        closeOverlay();
+        run();
+    };
+    connect(notice->primaryButton(), &QPushButton::clicked, this, stop);
+    showOverlay(notice);
+    notice->dismissed = stop;
 }
 
 void LibraryView::confirmRemove(const QString &key)
@@ -880,6 +924,11 @@ void LibraryView::showMoreSheet()
         moreSheet->deleteLater();
         moreSheet = nullptr;
     }
+    const bool bulk = bulkSync && canBulkSync && canBulkSync();
+    if (moreSheet && bool(moreSheet->action("libraryMoreBookOrbit")) != bulk) {
+        moreSheet->deleteLater();
+        moreSheet = nullptr;
+    }
     moreSheetWords = words;
     if (!moreSheet) {
         QVector<ui::ActionMenuItem> items;
@@ -908,6 +957,14 @@ void LibraryView::showMoreSheet()
                                                 rescan();
                                         }));
         }
+        if (bulk)
+            items.append(ui::actionItem(
+                    strings::get("upload.bulk_menu"), "libraryMoreBookOrbit", ui::ControlIcon::Link,
+                    [this] {
+                        closeOverlay();
+                        bulkSync();
+                    },
+                    true));
         if (words)
             items.append(ui::actionItem(
                     strings::get("library.my_words"), "libraryMoreWords", ui::ControlIcon::Note,

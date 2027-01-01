@@ -2701,7 +2701,7 @@
 /* Arguments: %1 */
 "upload.no_key" = "An API key is needed. In BookOrbit, create one with read and write access and the Book Dock permission. Then save it as the only text in this file:\n%1";
 "upload.key_refused" = "BookOrbit refused the API key. It may be mistyped or expired, or API keys may be turned off on the server.";
-"upload.key_forbidden" = "This API key may not send books. It needs read and write access and the Book Dock permission.";
+"upload.key_forbidden" = "BookOrbit did not allow this. The API key needs read and write access, plus the Book Dock permission, or the library upload permission to send into a library.";
 "upload.no_book_dock" = "Book Dock was not found at this server address.";
 "upload.too_large" = "This book is larger than the upload limit set on the server.";
 "upload.network_error" = "The connection failed or stopped responding. Check the Wi-Fi and the server, then try again.";
@@ -2710,3 +2710,41 @@
 /* Arguments: %1 */
 "upload.server_error" = "The server answered with error %1.";
 "upload.unexpected_answer" = "The server’s answer was not understood. Check that it is an up-to-date BookOrbit.";
+"upload.synced" = "Reading data synced with BookOrbit.";
+"upload.syncing" = "Syncing with BookOrbit…";
+"upload.sync_book" = "Sync with BookOrbit";
+"upload.not_there" = "BookOrbit does not have this book, so there is nothing to sync it with. Send it first.";
+"upload.sessions_failed" = "The reading sessions could not be synced. Try again.";
+"upload.library_title" = "BookOrbit library";
+"upload.library_placeholder" = "Library name, or empty for Book Dock";
+"upload.book_dock" = "Book Dock";
+/* Arguments: %1 */
+"upload.sent_to_library" = "Sent to your “%1” library in BookOrbit.";
+/* Arguments: %1, %2 */
+"upload.no_library" = "BookOrbit has no library named “%1”. Your libraries: %2";
+"upload.name_taken" = "That library already has a file with this name.";
+"upload.bulk_menu" = "BookOrbit";
+"upload.bulk_sync" = "Sync reading data";
+"upload.bulk_send" = "Send books";
+"upload.no_books" = "There are no books here that Kobalt can send.";
+/* Arguments: %1 */
+"upload.all_books" = "All books (%1)";
+"upload.choose_books" = "Choose books";
+"upload.next_page" = "Next page";
+/* Arguments: %1, %2 */
+"upload.page_of" = "Page %1 of %2";
+/* Arguments: %1 */
+"upload.sync_chosen" = "Sync selected (%1)";
+/* Arguments: %1 */
+"upload.send_chosen" = "Send selected (%1)";
+/* Arguments: %1, %2, %3 */
+"upload.progress" = "Book %1 of %2\n%3";
+"upload.stop" = "Stop";
+/* Arguments: %1, %2 */
+"upload.summary_sync" = "Synced: %1. Not in BookOrbit: %2.";
+/* Arguments: %1, %2 */
+"upload.summary_send" = "Sent: %1. Already in BookOrbit: %2.";
+/* Arguments: %1 */
+"upload.summary_stopped" = "Stopped: %1";
+/* Arguments: %1, %2 */
+"upload.summary_failed" = "Failed: %1. First: %2";

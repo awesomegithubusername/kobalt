@@ -3,6 +3,7 @@
 #include "kosync_progress.h"
 #include "kosync_schedule.h"
 #include "kosync_transport.h"
+#include "storage/reader_storage.h"
 #include <QDateTime>
 #include <functional>
 #include <memory>
@@ -183,6 +184,21 @@ public:
     // Sends the book's sessions that BookOrbit lacks. done runs whatever the
     // result. False means there is nothing to do and done will not run.
     bool uploadSessions(const SessionBook &book, std::function<void()> done);
+
+    // A book that is not open, with what Kobalt saved about it.
+    struct StoredBook
+    {
+        storage::Paths paths;
+        QString identity; // in Kobalt's history
+        QByteArray document, progressDocument;
+        Metadata metadata;
+        qint64 openedMs = 0;
+        bool native = false;
+    };
+
+    // Sends the book's sessions, and its saved position when the server has
+    // nothing newer. Writes nothing to the book or its reading history.
+    void syncStoredBook(const StoredBook &book, std::function<void(QString error)> done);
     // Asks BookOrbit whether a book in the library has this binary digest.
     void findBook(const QByteArray &document, const QString &title, const QString &author,
                   std::function<void(bool found, QString error)> done);
@@ -208,6 +224,9 @@ private:
     // Reads the saved sessions on the profile writer; made on first use.
     ActivityRecordStore *sessions_ = nullptr;
     quint64 sessionScan_ = 0;
+    // The last session upload could not be read or was not accepted.
+    bool sessionsFailed_ = false;
+    void pushStoredPosition(const StoredBook &book, std::function<void(QString)> done);
     void loginAt(const QUrl &server, const QString &system, const QString &username,
                  const QString &password, Done done, ServerType type, bool probe, Login login);
     std::function<bool()> syncTimeWrite() const;

@@ -53,6 +53,9 @@ public:
     void setBookSending(bool sendable, bool sending);
     std::function<void()> sendBookRequested;
     void showSendResult(const QString &title, const QString &message);
+    // The BookOrbit library that sent books go to; empty means Book Dock.
+    void setLibrary(const QString &name);
+    std::function<void(const QString &name)> libraryChanged;
     void setAnnotations(bool available, bool enabled);
     std::function<void()> reviewRequested;
     void setReviewCount(int count);
@@ -154,7 +157,8 @@ private:
     QPointer<ui::ChoiceModal> logoutDialog_;
     void dismissSendResult();
     QPointer<ui::NoticeModal> sendDialog_;
-    ui::CaptionButton *sendBook_;
+    ui::CaptionButton *sendBook_, *libraryButton_;
+    QString library_;
     bool sendable_ = false, sending_ = false;
     void updateModeCaption();
     QPointer<ui::NoticeModal> choicesDialog_;

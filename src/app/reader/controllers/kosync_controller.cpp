@@ -736,7 +736,9 @@ void KosyncController::sendBook()
     if (settingsPage)
         settingsPage->setBookSending(true, true);
     upload->start({ path, name, title, session->author().trimmed() },
-                  [this, title](const QString &message) {
+                  kosync::BookUpload::Task::Send,
+                  [this, title](const kosync::BookUpload::Result &result) {
+                      const auto &message = result.message;
                       if (settingsPage)
                           settingsPage->setBookSending(bookSendable(), false);
                       if (settingsPage && settingsPage->isVisible())
@@ -908,6 +910,11 @@ void KosyncController::attachPage(KosyncPage &panel)
     settingsPage->syncRequested = [this] { synchronize(true); };
     settingsPage->sendBookRequested = [this] { sendBook(); };
     settingsPage->setBookSending(bookSendable(), upload && upload->busy());
+    settingsPage->setLibrary(kosync::readLibraryName(book.paths().syncAccount()));
+    settingsPage->libraryChanged = [this](const QString &name) {
+        if (!kosync::writeLibraryName(book.paths().syncAccount(), name))
+            setStatus(strings::get("kosync.storage_error"));
+    };
     settingsPage->cancelRequested = [this] {
         if (!inlineSync)
             return;

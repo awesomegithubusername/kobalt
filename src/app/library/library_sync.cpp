@@ -1,6 +1,7 @@
 #include "library_sync.h"
 #include "app/reader/settings/settings_panel.h"
 #include "platform/api/reader_host_services.h"
+#include "sync/book_upload.h"
 #include "support/strings.h"
 
 namespace kobalt::library {
@@ -25,6 +26,11 @@ LibrarySync::LibrarySync(const QString &path, const ReaderHostServices &host,
                                                 : model + QStringLiteral(" (Kobalt)"));
     const bool preview = host.display.devicePreview && host.display.devicePreview();
     page.setBookAvailable(false);
+    page.setLibrary(kosync::readLibraryName(path));
+    page.libraryChanged = [this, path](const QString &name) {
+        if (!kosync::writeLibraryName(path, name))
+            status(strings::get("kosync.storage_error"));
+    };
     page.setScheduleFeatures(host.integrations.kosyncSleepWake || preview,
                              host.integrations.kosyncWifiControl || preview);
     page.tabOpened = [this] { detect(); };

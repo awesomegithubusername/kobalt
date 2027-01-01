@@ -3,6 +3,7 @@
 #include "library/library_index.h"
 #include "platform/api/keyboard_controller.h"
 #include "platform/api/reader_update.h"
+#include "ui/dialogs/action_menu.h"
 #include <functional>
 
 class QLabel;
@@ -98,6 +99,17 @@ public:
     // Offers sending a book to the sync server when canSendBook allows it.
     std::function<bool(const QString &key)> canSendBook;
     std::function<void(const QString &key)> sendBook;
+    std::function<void(const QString &key)> syncBook;
+    // The ⋯ menu offers working on many books while canBulkSync allows it.
+    std::function<bool()> canBulkSync;
+    std::function<void()> bulkSync;
+    // The books on the shelf, by title.
+    QStringList shelfKeys() const;
+    // A list of actions over the shelf, for the host.
+    void showActions(const QString &title, const QString &detail,
+                     const QVector<ui::ActionMenuItem> &items);
+    // Stays until finished. stopped runs if the user closes it.
+    void showProgress(const QString &title, const QString &message, std::function<void()> stopped);
     QStringList providerIds;
     CheckForUpdate checkForUpdate;
     UpdateChannelPreference updatePreference;

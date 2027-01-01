@@ -320,6 +320,8 @@ KosyncPage::KosyncPage(QWidget *parent, QWidget *overlayParent, KeyboardFactory 
     });
     sendBook_->setChevron(false);
     sendBook_->setRule(ui::Edges(Qt::TopEdge) | Qt::BottomEdge);
+    libraryButton_ =
+            field("kosyncLibrary", "upload.library_title", ControlIcon::Books, [this] { edit(4); });
     review_ = field("crosspointReviewChanges", "crosspoint.review", ControlIcon::Annotate, [this] {
         if (reviewRequested)
             reviewRequested();
@@ -502,6 +504,7 @@ void KosyncPage::detach()
     syncRequested = {};
     reviewRequested = {};
     sendBookRequested = {};
+    libraryChanged = {};
 }
 
 void KosyncPage::setNativeCloudSync(const NativeSyncPolicy &policy, ReaderBrand brand)
@@ -678,6 +681,12 @@ void KosyncPage::updateIdentityCaption()
                                                      identityCaption_->width()));
 }
 
+void KosyncPage::setLibrary(const QString &name)
+{
+    library_ = name;
+    libraryButton_->setCaption(name.isEmpty() ? strings::get("upload.book_dock") : name);
+}
+
 void KosyncPage::setDeviceName(const QString &name, const QString &defaultName)
 {
     deviceName_ = name;
@@ -774,6 +783,8 @@ void KosyncPage::addSearchEntries(SettingsSearch &search, const QString &path)
     add(sync_);
     if (sendable_ && sessionsAvailable_)
         add(sendBook_);
+    if (sessionsAvailable_)
+        add(libraryButton_);
     add(modeButton_);
     if (mode_ == kosync::Mode::Automatic)
         add(scheduleRow_);
@@ -912,6 +923,8 @@ void KosyncPage::present()
     };
     sendBook_->setVisible(main && sessionsAvailable_ && sendable_);
     sendBook_->setEnabled(!busy_ && !sending_);
+    libraryButton_->setVisible(main && sessionsAvailable_);
+    libraryButton_->setEnabled(!busy_ && !sending_);
     review_->setVisible(main && reviewCount_ > 0 && !pending);
     review_->setEnabled(!busy_);
     sync_->parentWidget()->setVisible(main);
@@ -1013,7 +1026,8 @@ void KosyncPage::edit(int field)
     const auto titleText = strings::get(field == 0           ? "kosync.server"
                                                 : field == 1 ? "kosync.username"
                                                 : field == 2 ? "kosync.password"
-                                                             : "kosync.device_name_title");
+                                                : field == 3 ? "kosync.device_name_title"
+                                                             : "upload.library_title");
     auto *dialog = new ui::ChoiceModal(overlayParent_, { {}, titleText, {} },
                                        { strings::get("common.cancel"), "kosyncEditCancel" },
                                        { strings::get("common.ok"), "kosyncEditSave" });
@@ -1031,7 +1045,8 @@ void KosyncPage::edit(int field)
     editor->setText(field == 0           ? server_
                             : field == 1 ? username_
                             : field == 2 ? password_
-                                         : deviceName_);
+                            : field == 3 ? deviceName_
+                                         : library_);
     // Use HTTPS as the default when the server has not been set.
     if (field == 0 && server_.isEmpty())
         editor->setText(QStringLiteral("https://"));
@@ -1050,6 +1065,8 @@ void KosyncPage::edit(int field)
                            metrics::notice::cardMargins.right(), 0);
     if (field == 3)
         editor->setPlaceholderText(defaultDeviceName_);
+    if (field == 4)
+        editor->setPlaceholderText(strings::get("upload.library_placeholder"));
     editor->setMinimumHeight(metrics::chrome::actionHeight);
     // Every field uses the same bordered input in the same inset row. Only the
     // password row adds its reveal button.
@@ -1104,11 +1121,16 @@ void KosyncPage::edit(int field)
         auto &value = field == 0 ? server_
                 : field == 1     ? username_
                 : field == 2     ? password_
-                                 : deviceName_;
+                : field == 3     ? deviceName_
+                                 : library_;
         const bool changed = value != text;
         value = text;
         updateCaptions();
-        if (field == 3) {
+        if (field == 4) {
+            setLibrary(value.trimmed());
+            if (libraryChanged)
+                libraryChanged(library_);
+        } else if (field == 3) {
             if (deviceNameChanged)
                 deviceNameChanged(deviceName_);
         } else if (field != 2 && changed) {

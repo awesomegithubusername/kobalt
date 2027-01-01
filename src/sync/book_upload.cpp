@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHttpMultiPart>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
@@ -19,7 +20,7 @@ namespace {
 constexpr int stallMilliseconds = 60000;
 
 // Empty when the sync server's address does not lead to BookOrbit's API.
-QUrl uploadUrl(const QString &server)
+QUrl apiUrl(const QString &server, const QString &endpoint)
 {
     auto url = serverUrl(server);
     auto path = url.path();
@@ -27,7 +28,7 @@ QUrl uploadUrl(const QString &server)
     if (!url.isValid() || !path.endsWith(suffix))
         return {};
     path.chop(suffix.size());
-    url.setPath(path + QStringLiteral("/book-dock/upload"));
+    url.setPath(path + endpoint);
     return url;
 }
 
@@ -54,6 +55,27 @@ QString uploadFailure(int status, const QByteArray &body)
 QString bookOrbitKeyPath(const QString &accountPath)
 {
     return QFileInfo(accountPath).dir().filePath(QStringLiteral("bookorbit-api-key.txt"));
+}
+
+namespace {
+QString libraryNamePath(const QString &accountPath)
+{
+    return QFileInfo(accountPath).dir().filePath(QStringLiteral("bookorbit-library.txt"));
+}
+} // namespace
+
+QString readLibraryName(const QString &accountPath)
+{
+    QFile file(libraryNamePath(accountPath));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QString::fromUtf8(file.read(1024)).trimmed();
+}
+
+bool writeLibraryName(const QString &accountPath, const QString &name)
+{
+    return storage::writeFileAtomically(libraryNamePath(accountPath), name.trimmed().toUtf8(),
+                                        "BookOrbit library name");
 }
 
 QByteArray readBookOrbitKey(const QString &path)
@@ -98,17 +120,18 @@ BookUpload::~BookUpload()
         holdNetwork(false);
 }
 
-void BookUpload::start(const Book &book, std::function<void(QString)> done)
+void BookUpload::start(const Book &book, Task task, std::function<void(Result)> done)
 {
     if (busy())
-        return done(strings::get("upload.busy"));
+        return done({ Outcome::Failed, strings::get("upload.busy"), true });
     done_ = std::move(done);
     book_ = book;
+    task_ = task;
     holdNetwork(true);
     if (!client_.signedIn() || !client_.bookOrbit())
-        return finish(strings::get("upload.not_signed_in"));
-    if (uploadUrl(client_.server()).isEmpty())
-        return finish(strings::get("upload.no_book_dock"));
+        return finish(Outcome::Failed, strings::get("upload.not_signed_in"), true);
+    if (apiUrl(client_.server(), QStringLiteral("/libraries")).isEmpty())
+        return finish(Outcome::Failed, strings::get("upload.no_book_dock"), true);
     if (!wifi_ || wifi_->connected())
         return check();
     // The user asked, so Wi-Fi may be turned on and stays on.
@@ -119,37 +142,89 @@ void BookUpload::start(const Book &book, std::function<void(QString)> done)
         if (connected)
             guard->check();
         else
-            guard->finish(strings::get("upload.offline"));
+            guard->finish(Outcome::Failed, strings::get("upload.offline"), true);
     });
 }
 
 void BookUpload::check()
 {
     QFile file(book_.path);
-    const auto digest = file.open(QIODevice::ReadOnly) ? documentDigest(file) : QByteArray();
-    if (digest.size() != 32)
-        return finish(strings::get("upload.unreadable"));
-    client_.findBook(digest, book_.title, book_.author, [this](bool found, const QString &error) {
+    digest_ = file.open(QIODevice::ReadOnly) ? documentDigest(file) : QByteArray();
+    if (digest_.size() != 32)
+        return finish(Outcome::Failed, strings::get("upload.unreadable"));
+    client_.findBook(digest_, book_.title, book_.author, [this](bool found, const QString &error) {
         if (!error.isEmpty())
-            return finish(error);
+            return finish(Outcome::Failed, error, true);
+        if (task_ == Task::Sync) {
+            if (!found)
+                return finish(Outcome::Missing, strings::get("upload.not_there"));
+            return syncData();
+        }
         if (found)
-            return finish(strings::get("upload.already_there"));
-        upload();
+            return finish(Outcome::Present, strings::get("upload.already_there"));
+        chooseTarget();
     });
 }
 
-void BookUpload::upload()
+void BookUpload::syncData()
+{
+    Client::StoredBook stored;
+    stored.paths = book_.paths;
+    stored.identity = book_.identity;
+    stored.document = digest_;
+    stored.progressDocument = client_.filenameMatching() ? filenameDigest(book_.path) : digest_;
+    stored.metadata = { book_.name, book_.title, book_.author };
+    stored.openedMs = book_.opened;
+    stored.native = book_.native;
+    client_.syncStoredBook(stored, [this](const QString &error) {
+        if (!error.isEmpty())
+            return finish(Outcome::Failed, error);
+        finish(Outcome::Synced, strings::get("upload.synced"));
+    });
+}
+
+void BookUpload::chooseTarget()
 {
     const auto keyPath = bookOrbitKeyPath(accountPath_);
     apiKey_ = readBookOrbitKey(keyPath);
     if (apiKey_.isEmpty())
-        return finish(strings::get("upload.no_key").arg(QDir::toNativeSeparators(keyPath)));
+        return finish(Outcome::Failed,
+                      strings::get("upload.no_key").arg(QDir::toNativeSeparators(keyPath)), true);
+    library_ = readLibraryName(accountPath_);
+    if (library_.isEmpty())
+        return upload(apiUrl(client_.server(), QStringLiteral("/book-dock/upload")),
+                      strings::get("upload.sent"));
 
+    request(apiUrl(client_.server(), QStringLiteral("/libraries")), nullptr,
+            [this](int status, const QByteArray &body) {
+                const auto libraries = QJsonDocument::fromJson(body);
+                if (status != 200 || !libraries.isArray())
+                    return failStatus(status, body);
+                QStringList names;
+                for (const auto &value : libraries.array()) {
+                    const auto object = value.toObject();
+                    const auto name = object.value("name").toString();
+                    const int id = object.value("id").toInt();
+                    if (id > 0 && name.trimmed().compare(library_, Qt::CaseInsensitive) == 0)
+                        return upload(apiUrl(client_.server(),
+                                             QStringLiteral("/libraries/%1/upload").arg(id)),
+                                      strings::get("upload.sent_to_library").arg(name));
+                    names << name;
+                }
+                finish(Outcome::Failed,
+                       strings::get("upload.no_library")
+                               .arg(library_, names.join(QStringLiteral(", ")).left(300)),
+                       true);
+            });
+}
+
+void BookUpload::upload(const QUrl &url, const QString &sentMessage)
+{
     auto *parts = new QHttpMultiPart(QHttpMultiPart::FormDataType);
     auto *file = new QFile(book_.path, parts);
     if (!file->open(QIODevice::ReadOnly)) {
         delete parts;
-        return finish(strings::get("upload.unreadable"));
+        return finish(Outcome::Failed, strings::get("upload.unreadable"));
     }
     // BookOrbit reads the name as UTF-8 and takes it literally, as browsers send it.
     auto name = book_.name.toUtf8();
@@ -160,7 +235,20 @@ void BookUpload::upload()
     part.setBodyDevice(file);
     parts->append(part);
 
-    QNetworkRequest request(uploadUrl(client_.server()));
+    request(url, parts, [this, sentMessage](int status, const QByteArray &body) {
+        if (status == 200 || status == 201)
+            return finish(Outcome::Sent, sentMessage);
+        // The library already has a file of this name.
+        if (status == 409)
+            return finish(Outcome::Failed, strings::get("upload.name_taken"));
+        failStatus(status, body);
+    });
+}
+
+void BookUpload::request(const QUrl &url, QHttpMultiPart *parts,
+                         std::function<void(int, QByteArray)> done)
+{
+    QNetworkRequest request(url);
     request.setRawHeader("Authorization", "Bearer " + apiKey_);
     request.setRawHeader("Accept", "application/json");
 #if QT_VERSION >= QT_VERSION_CHECK(5, 9, 0)
@@ -168,8 +256,9 @@ void BookUpload::upload()
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::ManualRedirectPolicy);
 #endif
-    auto *reply = http_->post(request, parts);
-    parts->setParent(reply);
+    auto *reply = parts ? http_->post(request, parts) : http_->get(request);
+    if (parts)
+        parts->setParent(reply);
     reply_ = reply;
 
     auto *stall = new QTimer(reply);
@@ -179,28 +268,32 @@ void BookUpload::upload()
     connect(reply, &QNetworkReply::uploadProgress, this, moved);
     connect(reply, &QNetworkReply::downloadProgress, this, moved);
     stall->start(stallMilliseconds);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, stall] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, stall, done] {
         stall->stop();
         reply->deleteLater();
         reply_ = nullptr;
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         // Keep the address, key and book name out of diagnostics.
-        diagnostic("bookorbit-upload-finished",
+        diagnostic("bookorbit-request-finished",
                    qt::object({ { "network_error", int(reply->error()) },
                                 { "http_status", status } }));
-        if (status == 200 || status == 201)
-            return finish(strings::get("upload.sent"));
-        finish(uploadFailure(status, reply->read(4096)));
+        done(status, reply->read(256 * 1024));
     });
 }
 
-void BookUpload::finish(const QString &message)
+void BookUpload::failStatus(int status, const QByteArray &body)
+{
+    // A refused file is about this book; the rest would meet any book.
+    finish(Outcome::Failed, uploadFailure(status, body), status != 400 && status != 413);
+}
+
+void BookUpload::finish(Outcome outcome, const QString &message, bool stopsOthers)
 {
     apiKey_.clear();
     holdNetwork(false);
     const auto done = std::move(done_);
     done_ = {};
     if (done)
-        done(message);
+        done({ outcome, message, stopsOthers });
 }
 } // namespace kobalt::kosync

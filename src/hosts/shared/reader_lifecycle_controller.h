@@ -89,6 +89,8 @@ public:
     QJsonObject lastBook() const;
     // The state the reader saved for the book at this path.
     QJsonObject savedState(const QString &path) const;
+    // The book's name in Kobalt's history.
+    QString identity(const QString &path) const;
     // Reset only this book's checkpoint. Annotations and global preferences stay intact.
     bool resetBook(const QString &path);
     // Reader preferences such as dark mode, shared by every book.
@@ -174,7 +176,6 @@ private:
     std::function<ReaderHostServices()> services;
     std::function<void(OpenRequest &)> configureOpeningResources;
     std::function<QString(const QString &path)> identityOf;
-    QString identity(const QString &path) const;
     ReaderOrientation orientation;
     std::unique_ptr<ReaderSession> opening;
     // The engine session a reload keeps for the reopening of the same book.

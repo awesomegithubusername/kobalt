@@ -4,6 +4,8 @@
 #include <QPointer>
 
 class QNetworkReply;
+class QHttpMultiPart;
+class QJsonDocument;
 
 namespace kobalt::kosync {
 // Where Kobalt looks for the BookOrbit API key, beside the sync account. The
@@ -11,14 +13,34 @@ namespace kobalt::kosync {
 QString bookOrbitKeyPath(const QString &accountPath);
 // Empty when the file holds no key.
 QByteArray readBookOrbitKey(const QString &path);
+// The BookOrbit library that sent books go to. Empty means Book Dock.
+QString readLibraryName(const QString &accountPath);
+bool writeLibraryName(const QString &accountPath, const QString &name);
 
-// Sends one book to BookOrbit's Book Dock, unless BookOrbit already has it.
+// Works on one book at a time with BookOrbit, without opening it: sends the
+// file, or syncs its reading data.
 class BookUpload : public QObject
 {
 public:
+    enum class Task { Send, Sync };
+    enum class Outcome { Sent, Present, Synced, Missing, Failed };
+
+    struct Result
+    {
+        Outcome outcome = Outcome::Failed;
+        QString message;
+        // The next book would fail the same way.
+        bool stopsOthers = false;
+    };
+
     struct Book
     {
         QString path, name, title, author;
+        // Only Sync uses these.
+        storage::Paths paths{};
+        QString identity{}; // in Kobalt's history
+        qint64 opened = 0;
+        bool native = false; // also listed by the device's own reader
     };
 
     BookUpload(const QString &accountPath, std::unique_ptr<QNetworkAccessManager> http,
@@ -27,21 +49,29 @@ public:
 
     bool busy() const { return bool(done_); }
 
-    // done gets the text to show. It does not run when this object is destroyed.
-    void start(const Book &book, std::function<void(QString message)> done);
+    // done does not run when this object is destroyed.
+    void start(const Book &book, Task task, std::function<void(Result)> done);
 
 private:
     void check();
-    void upload();
-    void finish(const QString &message);
+    void chooseTarget();
+    void upload(const QUrl &url, const QString &sentMessage);
+    void syncData();
+    // Sends an authorised request and gives its status and body.
+    void request(const QUrl &url, QHttpMultiPart *parts,
+                 std::function<void(int status, QByteArray body)> done);
+    void finish(Outcome outcome, const QString &message, bool stopsOthers = false);
+    void failStatus(int status, const QByteArray &body);
 
     const QString accountPath_;
     std::unique_ptr<QNetworkAccessManager> http_;
     std::unique_ptr<SyncNetwork> wifi_;
     Client client_;
     Book book_;
-    QByteArray apiKey_;
+    Task task_ = Task::Send;
+    QString library_;
+    QByteArray digest_, apiKey_;
     QPointer<QNetworkReply> reply_;
-    std::function<void(QString)> done_;
+    std::function<void(Result)> done_;
 };
 } // namespace kobalt::kosync

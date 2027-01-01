@@ -1,4 +1,6 @@
 #pragma once
+#include <QSet>
+#include <QStringList>
 #include "platform/api/reader_update.h"
 #include "app/reader_interface.h"
 #include "platform/api/keyboard_controller.h"
@@ -154,6 +156,24 @@ private:
     ReaderHostServices uploadServices();
     bool canSendBook(const QString &key);
     void sendBook(const QString &key);
+    void syncBook(const QString &key);
+
+    // One request for many books, or for one from its own menu.
+    struct Batch
+    {
+        QStringList keys, failures;
+        QSet<QString> chosen;
+        int next = 0, done = 0, already = 0, missing = 0;
+        bool sync = false, single = false, stopped = false, running = false;
+    } batch;
+
+    QStringList sendableBooks();
+    void showBulkMenu();
+    void showBulkScope(bool sync);
+    void showBookChoices(int page);
+    void startBatch(bool sync, const QStringList &keys, bool single);
+    Q_INVOKABLE void nextInBatch();
+    void finishBatch(const QString &reason = {});
     std::function<qreal()> textScale;
     const QString fixedBookFolder;
     const QGraphicsItem::CacheMode proxyCache;
