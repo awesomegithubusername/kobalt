@@ -36,6 +36,7 @@ struct Part
     qint64 sentSeconds = 0, until = 0;
     int page = -1; // where it ended, when known
     QJsonArray events; // everything sent of this session, for sending it again
+    int restore = 0; // which restored copy this is
 };
 
 struct Batch
@@ -45,10 +46,32 @@ struct Batch
     QVector<Part> parts;
 };
 
+// A time span in which the server has a session, in seconds since 1970.
+struct Span
+{
+    qint64 start = 0, end = 0;
+};
+
+// A session that was sent and that the server no longer has.
+struct Missing
+{
+    Session session;
+    // The server remembers a deletion for the device that sent the session,
+    // and ignores the same page at the same second from any other. So each
+    // restored copy has its own device id and starts this many seconds later.
+    int restore = 1;
+};
+
+// The sent sessions of one book that no span on the server covers. `sent` gets
+// how many sessions were looked at.
+QVector<Missing> missing(const QString &file, const QByteArray &document,
+                         const QVector<Session> &sessions, const QVector<Span> &have,
+                         int *sent = nullptr);
+
 // The next sessions of one book with reading the server lacks. `sessions` are
-// oldest first.
+// oldest first. With `restore`, they are instead all sent again as that copy.
 Batch batch(const QString &file, const QString &deviceId, const QByteArray &document,
-            const QVector<Session> &sessions);
+            const QVector<Session> &sessions, int restore = 0);
 // Records an accepted batch. False if nothing was recorded, which includes a
 // book the server does not have.
 bool acknowledge(const QString &file, const Batch &batch, const QJsonObject &response);

@@ -195,6 +195,8 @@ Uploading needs an API key; the KOSync password does not work there. Create one 
 
 **Sync with BookOrbit** in a book's menu sends its reading sessions and its saved position. The position goes only when the server has none or an older one, and not when the device's own reader has opened the book since Kobalt last did. Nothing is written to the book or its reading history, and no position is downloaded. A Kobalt session whose place in the book was never worked out is sent without one.
 
-**Resend all sessions** does the same, but also sends again everything sent before. Use it after BookOrbit lost data or a book's reading history was reset there. A session deleted in BookOrbit stays deleted: BookOrbit remembers the deletion, and only a reset of that book clears it.
+**Resend all sessions** does the same, but also sends again everything sent before. Use it after BookOrbit lost data or a book's reading history was reset there. A session deleted in BookOrbit stays deleted: BookOrbit remembers the deletion and ignores the same records again.
+
+**Restore deleted sessions** brings such sessions back without a reset. It needs the API key (read access is enough). Kobalt lists the book's sessions with `GET /api/v1/books/{id}/sessions`, picks the sessions it sent that no listed one overlaps, and sends only those as a copy: under another device id with the same name, starting one second later (two for a second restore, and so on). Without both changes BookOrbit ignores the copy. BookOrbit lists that id as one more device. A session whose time you edited in BookOrbit so that it no longer overlaps also counts as missing.
 
 **⋯ > BookOrbit** syncs, resends or sends the files, for all books on the shelf or for chosen ones. Stop takes effect after the current book. A failure that would repeat, such as a refused key or no network, stops the run.

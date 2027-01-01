@@ -554,6 +554,22 @@ void sessionsSentAgain(const QString &directory)
     outbox::resend(file, document);
     require(events(outbox::batch(file, "device", document, sessions)) == sent, "resend check 8");
 
+    // Only sessions the server lacks are restored, as a later copy.
+    const outbox::Span there{ 1700000000, 1700000050 };
+    require(outbox::missing(file, document, sessions, { there }).isEmpty(), "restore check 1");
+    const auto lost = outbox::missing(file, document, sessions, {});
+    require(lost.size() == 1 && lost.at(0).restore == 1, "restore check 2");
+    const auto copy = outbox::batch(file, "other", document, sessions, 1);
+    require(events(copy).size() == sent.size()
+                    && events(copy).at(0).toObject().value("startTime").toDouble() == 1700000001,
+            "restore check 3");
+    require(outbox::acknowledge(file, copy, accepted), "restore check 4");
+    require(outbox::missing(file, document, sessions, {}).at(0).restore == 2, "restore check 5");
+    // A restore changes nothing about what was sent.
+    require(outbox::batch(file, "device", document, sessions).body.isEmpty(), "restore check 6");
+    outbox::resend(file, document);
+    require(events(outbox::batch(file, "device", document, sessions)) == sent, "restore check 7");
+
     // A ledger from before the events were kept.
     QFile ledger(file);
     require(ledger.open(QIODevice::WriteOnly), "resend check 9");

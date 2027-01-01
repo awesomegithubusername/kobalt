@@ -106,6 +106,7 @@ void StartScreen::buildLibrary()
     view->sendBook = [this](const QString &key) { sendBook(key); };
     view->syncBook = [this](const QString &key) { syncBook(key); };
     view->resendBook = [this](const QString &key) { resendBook(key); };
+    view->restoreBook = [this](const QString &key) { restoreBook(key); };
     view->canBulkSync = [this] {
         const kosync::Client account(storage::Paths{ store.profileDirectory() }.syncAccount());
         return account.signedIn() && account.bookOrbit();
@@ -216,6 +217,11 @@ void StartScreen::sendBook(const QString &key)
 void StartScreen::syncBook(const QString &key)
 {
     startBatch(Task::Sync, { key }, true);
+}
+
+void StartScreen::restoreBook(const QString &key)
+{
+    startBatch(Task::Restore, { key }, true);
 }
 
 void StartScreen::resendBook(const QString &key)

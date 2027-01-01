@@ -516,10 +516,12 @@ bool Client::setKoboDeviceName(const QString &name)
 
 QString Client::koboDeviceId() const
 {
-    return QUuid::createUuidV5(QUuid(deviceId_), QByteArray("kobo"))
-            .toString()
-            .remove('{')
-            .remove('}');
+    return derivedDeviceId("kobo");
+}
+
+QString Client::derivedDeviceId(const QByteArray &purpose) const
+{
+    return QUuid::createUuidV5(QUuid(deviceId_), purpose).toString().remove('{').remove('}');
 }
 
 bool Client::setServerType(ServerType type)
@@ -677,7 +679,14 @@ bool Client::uploadSessions(const SessionBook &book, std::function<void()> done)
                     sessionsFailed_ = true;
                     return done();
                 }
-                placeSessions(book, found->sessions, found->positions, found->unplaced, done);
+                if (!book.restore)
+                    return placeSessions(book, found->sessions, found->positions, found->unplaced,
+                                         done);
+                restored_ = 0;
+                const auto lost = std::make_shared<QVector<outbox::Missing>>(
+                        outbox::missing(outbox::path(accountPath_), book.document, *found->sessions,
+                                        *book.restore, &restorable_));
+                sendRestored(book.document, lost, done);
             },
             ActivityRecordStore::Scope::Full);
     return true;
@@ -739,10 +748,12 @@ void Client::sendSessionBatch(const QByteArray &document,
         batch = outbox::batch(file, koboDeviceId(), document, kobo);
         if (batch.body.isEmpty())
             return done();
-        if (!koboNamed_)
-            return nameKoboDevice([this, document, sessions, done] {
+        if (!koboNamed_) {
+            koboNamed_ = true;
+            return nameDevice(koboDeviceId(), koboDeviceName(), [this, document, sessions, done] {
                 sendSessionBatch(document, sessions, done);
             });
+        }
     }
     transport_.request(
             "POST", "/plugin/page-stats", server_, username_, key_, batch.body,
@@ -758,14 +769,13 @@ void Client::sendSessionBatch(const QByteArray &document,
             false);
 }
 
-void Client::nameKoboDevice(std::function<void()> done)
+void Client::nameDevice(const QString &id, const QString &name, std::function<void()> done)
 {
-    koboNamed_ = true;
     // A finished sweep is how BookOrbit learns a device's name without a
     // position. A server that refuses it still takes the sessions.
     QJsonObject body;
-    body["deviceId"] = koboDeviceId();
-    body["deviceModel"] = koboDeviceName().left(100);
+    body["deviceId"] = id;
+    body["deviceModel"] = name.left(100);
     body["pluginVersion"] = QString("kobalt");
     body["booksMatched"] = 0;
     body["pageStatsUploaded"] = 0;
@@ -779,21 +789,72 @@ void Client::nameKoboDevice(std::function<void()> done)
             false);
 }
 
+void Client::sendRestored(const QByteArray &document,
+                          std::shared_ptr<QVector<outbox::Missing>> missing,
+                          std::function<void()> done)
+{
+    if (missing->isEmpty())
+        return done();
+    // One request holds one device's sessions: one reader and one copy.
+    const bool kobo = missing->first().session.kobo;
+    const int restore = missing->first().restore;
+    QVector<outbox::Session> group;
+    for (const auto &lost : *missing)
+        if (lost.session.kobo == kobo && lost.restore == restore)
+            group.append(lost.session);
+    const auto id = derivedDeviceId(QByteArray(kobo ? "kobo" : "kobalt") + "-restore-"
+                                    + QByteArray::number(restore));
+    const auto file = outbox::path(accountPath_);
+    const auto batch = outbox::batch(file, id, document, group, restore);
+    if (batch.body.isEmpty()) {
+        sessionsFailed_ = true;
+        return done();
+    }
+    nameDevice(
+            id, kobo ? koboDeviceName() : deviceName(), [this, file, batch, missing, done, kobo] {
+                transport_.request(
+                        "POST", "/plugin/page-stats", server_, username_, key_, batch.body,
+                        [this, file, batch, missing, done, kobo](int, QJsonObject response,
+                                                                 QString error) {
+                            if (!error.isEmpty() || !outbox::acknowledge(file, batch, response)) {
+                                sessionsFailed_ = true;
+                                return done();
+                            }
+                            for (const auto &part : batch.parts) {
+                                for (int i = missing->size() - 1; i >= 0; --i) {
+                                    const auto &session = missing->at(i).session;
+                                    if (session.kobo == kobo
+                                        && QString::number(session.startedMs / 1000) == part.key) {
+                                        missing->remove(i);
+                                        ++restored_;
+                                    }
+                                }
+                            }
+                            sendRestored(batch.document, missing, done);
+                        },
+                        false);
+            });
+}
+
 void Client::syncStoredBook(const StoredBook &book, std::function<void(QString)> done)
 {
     SessionBook sessions;
     sessions.document = book.document;
     sessions.identity = book.identity;
+    sessions.restore = book.restore;
+    restorable_ = restored_ = 0;
     const auto then = [this, book, done] {
         if (sessionsFailed_)
             return done(strings::get("upload.sessions_failed"));
+        if (book.restore)
+            return done({});
         pushStoredPosition(book, done);
     };
     sessionsFailed_ = false;
     if (book.resend)
         outbox::resend(outbox::path(accountPath_), book.document);
     if (!uploadSessions(sessions, then))
-        pushStoredPosition(book, done);
+        then();
 }
 
 void Client::pushStoredPosition(const StoredBook &book, std::function<void(QString)> done)
@@ -845,7 +906,7 @@ void Client::pushStoredPosition(const StoredBook &book, std::function<void(QStri
 }
 
 void Client::findBook(const QByteArray &document, const QString &title, const QString &author,
-                      std::function<void(bool, QString)> done)
+                      std::function<void(bool, int, QString)> done)
 {
     // BookOrbit lists a book it lacks for review, so it gets the name too.
     QJsonObject book;
@@ -868,7 +929,8 @@ void Client::findBook(const QByteArray &document, const QString &title, const QS
             [done](int, QJsonObject response, QString error) {
                 if (error.isEmpty() && !response.value("matches").isArray())
                     error = strings::get("upload.unexpected_answer");
-                done(!response.value("matches").toArray().isEmpty(), error);
+                const auto matches = response.value("matches").toArray();
+                done(!matches.isEmpty(), matches.at(0).toObject().value("bookId").toInt(), error);
             },
             false);
 }

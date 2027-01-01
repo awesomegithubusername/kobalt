@@ -159,6 +159,7 @@ private:
     void sendBook(const QString &key);
     void syncBook(const QString &key);
     void resendBook(const QString &key);
+    void restoreBook(const QString &key);
 
     // One request for many books, or for one from its own menu.
     using Task = kosync::BookUpload::Task;

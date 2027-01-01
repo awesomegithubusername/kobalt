@@ -16,6 +16,8 @@ constexpr int unknownPage = 2, unknownPages = 1000000;
 // A part of a session needs two events. The server rejects longer ones.
 constexpr qint64 minSeconds = 2, maxSeconds = 86400;
 constexpr int maxEvents = 500; // BookOrbit's limit for one request
+// BookOrbit derives no session from less.
+constexpr qint64 minShownSeconds = 10;
 
 QJsonObject read(const QString &file)
 {
@@ -53,6 +55,24 @@ QJsonObject event(int at, qint64 start, qint64 seconds, int pages)
     object["durationSeconds"] = double(seconds);
     object["totalPages"] = pages;
     return object;
+}
+
+// What was sent of a session whose events were not kept, which is normally
+// the one part it was sent as.
+QJsonArray sentAsOnePart(const QJsonObject &record, const Session &session)
+{
+    const auto sent = qint64(record.value("sent").toDouble());
+    const qint64 start = qint64(record.value("until").toDouble()) - sent;
+    int from = unknownPage, to = unknownPage, pages = unknownPages;
+    if (!session.kobo && session.from >= 0 && record.contains("last")) {
+        from = page(session.from);
+        to = record.value("last").toInt();
+        pages = scale;
+    }
+    QJsonArray events;
+    events.append(event(from, start, sent - 1, pages));
+    events.append(event(to, start + sent - 1, 1, pages));
+    return events;
 }
 
 // Changes one session's record.
@@ -116,8 +136,36 @@ void resend(const QString &file, const QByteArray &document)
     write(file, object);
 }
 
+QVector<Missing> missing(const QString &file, const QByteArray &document,
+                         const QVector<Session> &sessions, const QVector<Span> &have, int *sent)
+{
+    QVector<Missing> result;
+    const auto records =
+            read(file).value("books").toObject().value(QString::fromLatin1(document)).toObject();
+    int looked = 0;
+    for (const auto &session : sessions) {
+        const qint64 began = session.startedMs / 1000;
+        const auto record = records.value(reader(session.kobo))
+                                    .toObject()
+                                    .value(QString::number(began))
+                                    .toObject();
+        if (record.value("sent").toDouble() < minShownSeconds)
+            continue;
+        ++looked;
+        const qint64 end = began + qMax(session.activeMs, session.observedMs) / 1000;
+        bool there = false;
+        for (const auto &span : have)
+            there = there || (span.start < end && span.end > began);
+        if (!there)
+            result.append({ session, record.value("restores").toInt() + 1 });
+    }
+    if (sent)
+        *sent = looked;
+    return result;
+}
+
 Batch batch(const QString &file, const QString &deviceId, const QByteArray &document,
-            const QVector<Session> &sessions)
+            const QVector<Session> &sessions, int restore)
 {
     Batch result;
     result.document = document;
@@ -135,25 +183,21 @@ Batch batch(const QString &file, const QString &deviceId, const QByteArray &docu
         const auto record = records.value(reader(session.kobo)).toObject().value(key).toObject();
         const auto sent = qint64(record.value("sent").toDouble());
         const qint64 total = qMin(session.activeMs / 1000, maxSeconds), seconds = total - sent;
-        const bool again = sent && record.value("again").toBool();
-        const bool more = seconds >= minSeconds;
-        if (began < 1 || (!more && !again))
+        const bool again = !restore && sent && record.value("again").toBool();
+        const bool more = !restore && seconds >= minSeconds;
+        if (began < 1 || (!more && !again && !(restore && sent)))
             continue;
 
         int from = unknownPage, to = unknownPage, pages = unknownPages;
         auto history = record.value("events").toArray();
-        if (again && history.isEmpty()) {
-            // Sent before the events were kept, normally as this one part.
-            const qint64 start = qint64(record.value("until").toDouble()) - sent;
-            if (!session.kobo && session.from >= 0 && record.contains("last")) {
-                from = page(session.from);
-                to = record.value("last").toInt();
-                pages = scale;
-            }
-            history.append(event(from, start, sent - 1, pages));
-            history.append(event(to, start + sent - 1, 1, pages));
+        if ((again || restore) && history.isEmpty())
+            history = sentAsOnePart(record, session);
+        auto replay = again || restore ? history : QJsonArray();
+        for (int i = 0; restore && i < replay.size(); ++i) {
+            auto moved = replay.at(i).toObject();
+            moved["startTime"] = moved.value("startTime").toDouble() + restore;
+            replay[i] = moved;
         }
-        const auto replay = again ? history : QJsonArray();
         if (!events.isEmpty() && events.size() + replay.size() + 2 > maxEvents)
             break;
         for (const auto &value : replay)
@@ -188,7 +232,9 @@ Batch batch(const QString &file, const QString &deviceId, const QByteArray &docu
             part.sentSeconds = total;
             part.until = start + seconds;
         }
-        part.events = history;
+        if (!restore)
+            part.events = history;
+        part.restore = restore;
         result.parts.append(part);
     }
     if (events.isEmpty())
@@ -219,6 +265,8 @@ bool acknowledge(const QString &file, const Batch &batch, const QJsonObject &res
                    session["sent"] = double(part.sentSeconds);
                    session["until"] = double(part.until);
                    session.remove("again");
+                   if (part.restore)
+                       session["restores"] = part.restore;
                    if (!part.events.isEmpty())
                        session["events"] = part.events;
                    if (part.page >= 0)

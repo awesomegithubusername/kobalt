@@ -1,8 +1,10 @@
 #include "book_upload.h"
 #include "kosync_progress.h"
+#include "session_outbox.h"
 #include "support/diagnostics.h"
 #include "support/qt_compat.h"
 #include "support/strings.h"
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -16,6 +18,17 @@
 
 namespace kobalt::kosync {
 namespace {
+// Pages of the session list; far more than one book collects.
+constexpr int sessionPageSize = 100, maxSessionPages = 100;
+
+qint64 seconds(const QJsonValue &time)
+{
+    // The server answers in UTC. Fractions and the zone mark are cut off.
+    auto read = QDateTime::fromString(time.toString().left(19), Qt::ISODate);
+    read.setTimeSpec(Qt::UTC);
+    return read.isValid() ? read.toMSecsSinceEpoch() / 1000 : 0;
+}
+
 // Given up after this long without a byte moving either way.
 constexpr int stallMilliseconds = 60000;
 
@@ -155,27 +168,25 @@ void BookUpload::check()
     digest_ = file.open(QIODevice::ReadOnly) ? documentDigest(file) : QByteArray();
     if (digest_.size() != 32)
         return finish(Outcome::Failed, strings::get("upload.unreadable"));
-    client_.findBook(digest_, book_.title, book_.author, [this](bool found, const QString &error) {
-        if (!error.isEmpty())
-            return finish(Outcome::Failed, error, true);
-        if (task_ != Task::Send) {
-            if (!found)
-                return finish(Outcome::Missing, strings::get("upload.not_there"));
-            return syncData();
-        }
-        if (found)
-            return finish(Outcome::Present, strings::get("upload.already_there"));
-        chooseTarget();
-    });
+    client_.findBook(digest_, book_.title, book_.author,
+                     [this](bool found, int bookId, const QString &error) {
+                         if (!error.isEmpty())
+                             return finish(Outcome::Failed, error, true);
+                         if (task_ != Task::Send) {
+                             if (!found)
+                                 return finish(Outcome::Missing, strings::get("upload.not_there"));
+                             bookId_ = bookId;
+                             return syncData();
+                         }
+                         if (found)
+                             return finish(Outcome::Present, strings::get("upload.already_there"));
+                         chooseTarget();
+                     });
 }
 
-void BookUpload::syncData()
+Client::StoredBook BookUpload::storedBook() const
 {
-    const bool resend = task_ == Task::Resend;
-    if (resend && !client_.sendKobaltSessions() && !client_.sendKoboSessions())
-        return finish(Outcome::Failed, strings::get("upload.sessions_off"), true);
     Client::StoredBook stored;
-    stored.resend = resend;
     stored.paths = book_.paths;
     stored.identity = book_.identity;
     stored.document = digest_;
@@ -183,10 +194,80 @@ void BookUpload::syncData()
     stored.metadata = { book_.name, book_.title, book_.author };
     stored.openedMs = book_.opened;
     stored.native = book_.native;
-    client_.syncStoredBook(stored, [this, resend](const QString &error) {
+    return stored;
+}
+
+void BookUpload::syncData()
+{
+    const bool resend = task_ == Task::Resend, restoring = task_ == Task::Restore;
+    if ((resend || restoring) && !client_.sendKobaltSessions() && !client_.sendKoboSessions())
+        return finish(Outcome::Failed, strings::get("upload.sessions_off"), true);
+    if (restoring) {
+        // Only an API key may read what the server has.
+        const auto keyPath = bookOrbitKeyPath(accountPath_);
+        apiKey_ = readBookOrbitKey(keyPath);
+        if (apiKey_.isEmpty())
+            return finish(
+                    Outcome::Failed,
+                    strings::get("upload.no_key_restore").arg(QDir::toNativeSeparators(keyPath)),
+                    true);
+    }
+    auto stored = storedBook();
+    stored.resend = resend;
+    client_.syncStoredBook(stored, [this, resend, restoring](const QString &error) {
         if (!error.isEmpty())
             return finish(Outcome::Failed, error);
+        if (restoring) {
+            spans_.clear();
+            return listSessions(1);
+        }
         finish(Outcome::Synced, strings::get(resend ? "upload.resent" : "upload.synced"));
+    });
+}
+
+void BookUpload::listSessions(int page)
+{
+    auto url = apiUrl(client_.server(), QStringLiteral("/books/%1/sessions").arg(bookId_));
+    url = QUrl(url.toString(QUrl::FullyEncoded)
+               + QStringLiteral("?page=%1&pageSize=%2").arg(page).arg(sessionPageSize));
+    request(url, nullptr, [this, page](int status, const QByteArray &body) {
+        if (status == 401 || status == 403)
+            return failStatus(status, body);
+        const auto object = QJsonDocument::fromJson(body).object();
+        if (status != 200 || !object.value("items").isArray())
+            return finish(Outcome::Failed, strings::get("upload.server_error").arg(status));
+        const auto items = object.value("items").toArray();
+        for (const auto &value : items) {
+            const auto session = value.toObject();
+            outbox::Span span;
+            span.start = seconds(session.value("startedAt"));
+            span.end = seconds(session.value("endedAt"));
+            // A list that cannot be read must not look like an empty one.
+            if (!span.start || !span.end)
+                return finish(Outcome::Failed, strings::get("upload.unexpected_answer"));
+            spans_.append(span);
+        }
+        if (spans_.size() < object.value("total").toInt() && !items.isEmpty()) {
+            if (page >= maxSessionPages)
+                return finish(Outcome::Failed, strings::get("upload.unexpected_answer"));
+            return listSessions(page + 1);
+        }
+        restore();
+    });
+}
+
+void BookUpload::restore()
+{
+    auto stored = storedBook();
+    stored.restore = std::make_shared<QVector<outbox::Span>>(spans_);
+    client_.syncStoredBook(stored, [this](const QString &error) {
+        if (!error.isEmpty())
+            return finish(Outcome::Failed, error);
+        const int sent = client_.restorable(), restored = client_.restored();
+        finish(Outcome::Synced,
+               restored       ? strings::get("upload.restored").arg(restored).arg(sent)
+                       : sent ? strings::get("upload.nothing_missing").arg(sent)
+                              : strings::get("upload.nothing_sent"));
     });
 }
 

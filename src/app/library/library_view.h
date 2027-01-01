@@ -101,6 +101,7 @@ public:
     std::function<void(const QString &key)> sendBook;
     std::function<void(const QString &key)> syncBook;
     std::function<void(const QString &key)> resendBook;
+    std::function<void(const QString &key)> restoreBook;
     // The ⋯ menu offers working on many books while canBulkSync allows it.
     std::function<bool()> canBulkSync;
     std::function<void()> bulkSync;

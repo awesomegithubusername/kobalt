@@ -810,6 +810,12 @@ void LibraryView::showBookMenu(const QString &key)
                                         closeOverlay();
                                         resendBook(key);
                                     }));
+    if (canSendBook && restoreBook && canSendBook(key))
+        items.append(ui::actionItem(strings::get("upload.restore_book"), "libraryBookMenuRestore",
+                                    ui::ControlIcon::Clock, [this, key] {
+                                        closeOverlay();
+                                        restoreBook(key);
+                                    }));
     if (canSendBook && sendBook && canSendBook(key))
         items.append(ui::actionItem(strings::get("library.send_to_bookorbit"),
                                     "libraryBookMenuSend", ui::ControlIcon::Link, [this, key] {

@@ -22,8 +22,9 @@ bool writeLibraryName(const QString &accountPath, const QString &name);
 class BookUpload : public QObject
 {
 public:
-    // Resend also sends the reading sessions that were sent before.
-    enum class Task { Send, Sync, Resend };
+    // Resend also sends the reading sessions that were sent before. Restore
+    // sends a copy of those that are no longer on the server.
+    enum class Task { Send, Sync, Resend, Restore };
     enum class Outcome { Sent, Present, Synced, Missing, Failed };
 
     struct Result
@@ -59,6 +60,10 @@ private:
     void chooseTarget();
     void upload(const QUrl &url, const QString &sentMessage);
     void syncData();
+    Client::StoredBook storedBook() const;
+    // Reads the server's sessions of the book, then sends the missing ones.
+    void listSessions(int page);
+    void restore();
     // Sends an authorised request and gives its status and body.
     void request(const QUrl &url, QHttpMultiPart *parts,
                  std::function<void(int status, QByteArray body)> done);
@@ -71,6 +76,8 @@ private:
     Client client_;
     Book book_;
     Task task_ = Task::Send;
+    int bookId_ = 0;
+    QVector<outbox::Span> spans_;
     QString library_;
     QByteArray digest_, apiKey_;
     QPointer<QNetworkReply> reply_;

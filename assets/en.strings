@@ -2716,7 +2716,15 @@
 "upload.syncing" = "Syncing with BookOrbit…";
 "upload.sync_book" = "Sync with BookOrbit";
 "upload.resend_book" = "Resend all sessions";
-"upload.resent" = "All reading sessions were sent again. Sessions you deleted in BookOrbit stay deleted until you reset that book’s reading history there.";
+"upload.restore_book" = "Restore deleted sessions";
+/* Arguments: %1 sessions restored, %2 sessions sent before */
+"upload.restored" = "Restored %1 of %2 sessions sent for this book.";
+/* Arguments: %1 sessions sent before */
+"upload.nothing_missing" = "Nothing to restore. BookOrbit has all %1 sessions sent for this book.";
+"upload.nothing_sent" = "Nothing to restore. Kobalt has no record of sending sessions for this book.";
+/* Arguments: %1 path of the key file */
+"upload.no_key_restore" = "Restoring needs a BookOrbit API key; read access is enough. Save it as the only text in this file:\n%1";
+"upload.resent" = "All reading sessions were sent again. Sessions you deleted in BookOrbit stay deleted; “Restore deleted sessions” brings them back.";
 "upload.sessions_off" = "Turn on sending reading sessions in the sync settings first.";
 "upload.bulk_resend" = "Resend all sessions";
 /* Arguments: %1 number of chosen books */

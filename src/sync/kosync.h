@@ -15,7 +15,9 @@ class ActivityRecordStore;
 namespace kobalt::kosync {
 namespace outbox {
 struct Session;
-}
+struct Span;
+struct Missing;
+} // namespace outbox
 enum class AnnotationChoice { Unset, Off, On };
 enum class AnnotationResult { Failed, RequestFailed, Committed };
 QUrl serverUrl(const QString &text);
@@ -196,6 +198,7 @@ public:
         // Places positions in the open book, as fractions; -1 when it cannot.
         // It may never answer, for example while the book closes.
         std::function<void(QStringList, std::function<void(QVector<double>)>)> locate;
+        std::shared_ptr<const QVector<outbox::Span>> restore{};
     };
 
     // Sends the book's sessions that BookOrbit lacks. done runs whatever the
@@ -212,7 +215,16 @@ public:
         qint64 openedMs = 0;
         bool native = false;
         bool resend = false; // send again what was already sent
+        // Set to send a second copy of the sessions none of these covers,
+        // instead of syncing.
+        std::shared_ptr<const QVector<outbox::Span>> restore{};
     };
+
+    // What the last restore found: the sessions sent before, and of those the
+    // ones it sent again.
+    int restorable() const { return restorable_; }
+
+    int restored() const { return restored_; }
 
     // Sends the book's sessions, and its saved position when the server has
     // nothing newer. Writes nothing to the book or its reading history.
@@ -224,7 +236,7 @@ public:
 
     // Asks BookOrbit whether a book in the library has this binary digest.
     void findBook(const QByteArray &document, const QString &title, const QString &author,
-                  std::function<void(bool found, QString error)> done);
+                  std::function<void(bool found, int bookId, QString error)> done);
     // Independent transport so a clipping transfer cannot cancel a progress request.
     void clippings(detail::Transport &channel, const QByteArray &document, qint64 cursor,
                    const QJsonArray &uploads, detail::Transport::Response done,
@@ -240,7 +252,11 @@ private:
     void placeSessions(const SessionBook &book, std::shared_ptr<QVector<outbox::Session>> sessions,
                        const QStringList &positions, const QVector<int> &unplaced,
                        std::function<void()> done);
-    void nameKoboDevice(std::function<void()> done);
+    void nameDevice(const QString &id, const QString &name, std::function<void()> done);
+    QString derivedDeviceId(const QByteArray &purpose) const;
+    void sendRestored(const QByteArray &document, std::shared_ptr<QVector<outbox::Missing>> missing,
+                      std::function<void()> done);
+    int restorable_ = 0, restored_ = 0;
     void sendSessionBatch(const QByteArray &document,
                           std::shared_ptr<const QVector<outbox::Session>> sessions,
                           std::function<void()> done);
