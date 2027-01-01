@@ -522,7 +522,7 @@ void sessionsSentAgain(const QString &directory)
     outbox::Session session;
     session.startedMs = 1700000000000LL;
     session.activeMs = 100000;
-    session.observedMs = 100000;
+    session.observedMs = session.startedMs + 100000;
     session.from = 0.1;
     session.to = 0.2;
     auto sessions = QVector<outbox::Session>() << session;
@@ -536,7 +536,8 @@ void sessionsSentAgain(const QString &directory)
     const auto first = outbox::batch(file, "device", document, sessions);
     require(outbox::acknowledge(file, first, accepted), "resend check 2");
     // The session went on, so the rest of it is a second part.
-    sessions[0].activeMs = sessions[0].observedMs = 160000;
+    sessions[0].activeMs = 160000;
+    sessions[0].observedMs = session.startedMs + 160000;
     sessions[0].to = 0.3;
     const auto second = outbox::batch(file, "device", document, sessions);
     require(outbox::acknowledge(file, second, accepted), "resend check 3");
@@ -557,6 +558,9 @@ void sessionsSentAgain(const QString &directory)
     // Only sessions the server lacks are restored, as a later copy.
     const outbox::Span there{ 1700000000, 1700000050 };
     require(outbox::missing(file, document, sessions, { there }).isEmpty(), "restore check 1");
+    // A session on the server from another day does not stand in for this one.
+    const outbox::Span later{ 1700086400, 1700086700 };
+    require(outbox::missing(file, document, sessions, { later }).size() == 1, "restore check 8");
     const auto lost = outbox::missing(file, document, sessions, {});
     require(lost.size() == 1 && lost.at(0).restore == 1, "restore check 2");
     const auto copy = outbox::batch(file, "other", document, sessions, 1);
@@ -577,7 +581,8 @@ void sessionsSentAgain(const QString &directory)
                  + "\":{\"kobalt\":{\"1700000000\":{\"sent\":100,\"until\":1700000100,"
                    "\"last\":2000}}}}}");
     ledger.close();
-    sessions[0].activeMs = sessions[0].observedMs = 100000;
+    sessions[0].activeMs = 100000;
+    sessions[0].observedMs = session.startedMs + 100000;
     sessions[0].to = 0.2;
     outbox::resend(file, document);
     require(events(outbox::batch(file, "device", document, sessions)) == events(first),

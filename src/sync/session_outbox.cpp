@@ -152,7 +152,8 @@ QVector<Missing> missing(const QString &file, const QByteArray &document,
         if (record.value("sent").toDouble() < minShownSeconds)
             continue;
         ++looked;
-        const qint64 end = began + qMax(session.activeMs, session.observedMs) / 1000;
+        // Where the last part sent of it ended.
+        const auto end = qint64(record.value("until").toDouble());
         bool there = false;
         for (const auto &span : have)
             there = there || (span.start < end && span.end > began);
