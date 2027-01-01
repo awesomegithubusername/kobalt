@@ -97,7 +97,8 @@ QByteArray readBookOrbitKey(const QString &path)
     return key;
 }
 
-BookUpload::BookUpload(const QString &accountPath, std::unique_ptr<QNetworkAccessManager> http,
+BookUpload::BookUpload(const QString &accountPath, const QString &deviceModel,
+                       std::unique_ptr<QNetworkAccessManager> http,
                        const SyncNetworkFactory &network, QObject *parent)
     : QObject(parent),
       accountPath_(accountPath),
@@ -105,6 +106,8 @@ BookUpload::BookUpload(const QString &accountPath, std::unique_ptr<QNetworkAcces
       wifi_(network ? network() : nullptr),
       client_(accountPath, nullptr, http_.get())
 {
+    // A position pushed from here carries the name, like one from the reader.
+    client_.setDeviceModel(deviceModel);
 }
 
 BookUpload::~BookUpload()
@@ -155,7 +158,7 @@ void BookUpload::check()
     client_.findBook(digest_, book_.title, book_.author, [this](bool found, const QString &error) {
         if (!error.isEmpty())
             return finish(Outcome::Failed, error, true);
-        if (task_ == Task::Sync) {
+        if (task_ != Task::Send) {
             if (!found)
                 return finish(Outcome::Missing, strings::get("upload.not_there"));
             return syncData();
@@ -168,7 +171,11 @@ void BookUpload::check()
 
 void BookUpload::syncData()
 {
+    const bool resend = task_ == Task::Resend;
+    if (resend && !client_.sendKobaltSessions() && !client_.sendKoboSessions())
+        return finish(Outcome::Failed, strings::get("upload.sessions_off"), true);
     Client::StoredBook stored;
+    stored.resend = resend;
     stored.paths = book_.paths;
     stored.identity = book_.identity;
     stored.document = digest_;
@@ -176,10 +183,10 @@ void BookUpload::syncData()
     stored.metadata = { book_.name, book_.title, book_.author };
     stored.openedMs = book_.opened;
     stored.native = book_.native;
-    client_.syncStoredBook(stored, [this](const QString &error) {
+    client_.syncStoredBook(stored, [this, resend](const QString &error) {
         if (!error.isEmpty())
             return finish(Outcome::Failed, error);
-        finish(Outcome::Synced, strings::get("upload.synced"));
+        finish(Outcome::Synced, strings::get(resend ? "upload.resent" : "upload.synced"));
     });
 }
 

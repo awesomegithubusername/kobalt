@@ -286,6 +286,8 @@ void KosyncController::showSettings()
     settingsPage->setFilenameMatching(client->filenameMatching());
     settingsPage->setSendMetadata(client->sendMetadata());
     settingsPage->setDeviceName(client->customDeviceName(), client->defaultDeviceName());
+    settingsPage->setKoboDeviceName(client->customKoboDeviceName(),
+                                    client->defaultKoboDeviceName());
     settingsPage->setStatus(lastMessage, coordinator->busy());
 }
 
@@ -466,8 +468,8 @@ void KosyncController::initialize(ReadingPage &readingPage, const ReaderIntegrat
                                                     : Order::Same);
         });
     };
-    client->setDefaultDeviceName(deviceName.isEmpty() ? QStringLiteral("Kobalt")
-                                                      : deviceName + QStringLiteral(" (Kobalt)"));
+    deviceModel = deviceName;
+    client->setDeviceModel(deviceName);
     const auto status = book.usesNativeCloudSync()
             ? strings::get("kosync.native_sync")
             : strings::get(client->signedIn() ? "kosync.signed_in" : "kosync.signed_out");
@@ -731,8 +733,9 @@ void KosyncController::sendBook()
     auto name = QFileInfo(session->syncFilename()).fileName();
     if (!name.endsWith(QLatin1String(".epub"), Qt::CaseInsensitive))
         name = QFileInfo(path).fileName();
-    upload = std::make_unique<kosync::BookUpload>(
-            book.paths().syncAccount(), uploadHttp ? uploadHttp() : nullptr, uploadNetwork);
+    upload = std::make_unique<kosync::BookUpload>(book.paths().syncAccount(), deviceModel,
+                                                  uploadHttp ? uploadHttp() : nullptr,
+                                                  uploadNetwork);
     if (settingsPage)
         settingsPage->setBookSending(true, true);
     upload->start({ path, name, title, session->author().trimmed() },
@@ -757,6 +760,8 @@ void KosyncController::refreshAccount()
         settingsPage->setFilenameMatching(client->filenameMatching());
         settingsPage->setSendMetadata(client->sendMetadata());
         settingsPage->setDeviceName(client->customDeviceName(), client->defaultDeviceName());
+        settingsPage->setKoboDeviceName(client->customKoboDeviceName(),
+                                        client->defaultKoboDeviceName());
         settingsPage->setServerType(client->serverType(), client->basicAuth());
         settingsPage->setSessionSending(client->bookOrbit(), client->sendKobaltSessions(),
                                         client->sendKoboSessions());
@@ -816,6 +821,12 @@ void KosyncController::attachPage(KosyncPage &panel)
     settingsPage->deviceNameChanged = [this](const QString &name) {
         const bool saved = client->setDeviceName(name);
         settingsPage->setDeviceName(client->customDeviceName(), client->defaultDeviceName());
+        setStatus(strings::get(saved ? "kosync.device_name_saved" : "kosync.storage_error"));
+    };
+    settingsPage->koboDeviceNameChanged = [this](const QString &name) {
+        const bool saved = client->setKoboDeviceName(name);
+        settingsPage->setKoboDeviceName(client->customKoboDeviceName(),
+                                        client->defaultKoboDeviceName());
         setStatus(strings::get(saved ? "kosync.device_name_saved" : "kosync.storage_error"));
     };
     settingsPage->sessionSendingChanged = [this](bool kobalt, bool kobo) {

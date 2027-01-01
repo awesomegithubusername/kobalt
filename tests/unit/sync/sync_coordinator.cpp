@@ -1,3 +1,4 @@
+#include "sync/session_outbox.h"
 #include "sync/sync_coordinator.h"
 #include "support/strings.h"
 #include "check.h"
@@ -5,6 +6,7 @@
 #include <QCoreApplication>
 #include <QEventLoop>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -509,6 +511,62 @@ void finalAfterSessions(const QString &path, QJsonObject account)
     await([&] { return http.uploads.size() == 2; });
     require(http.uploads[1].value("progress") == "last-position", "final position was not sent");
 }
+
+// Sending again repeats what was sent, which the server ignores if it has it.
+void sessionsSentAgain(const QString &directory)
+{
+    namespace outbox = kosync::outbox;
+    const auto file = directory + "/bookorbit-sessions.json";
+    const QByteArray document(32, 'a');
+    require(outbox::enable(file, "account"), "resend check 1");
+    outbox::Session session;
+    session.startedMs = 1700000000000LL;
+    session.activeMs = 100000;
+    session.observedMs = 100000;
+    session.from = 0.1;
+    session.to = 0.2;
+    auto sessions = QVector<outbox::Session>() << session;
+    QJsonObject accepted;
+    accepted["results"] = QJsonArray();
+    accepted["unmatched"] = QJsonArray();
+    const auto events = [](const outbox::Batch &batch) {
+        return batch.body.value("books").toArray().at(0).toObject().value("events").toArray();
+    };
+
+    const auto first = outbox::batch(file, "device", document, sessions);
+    require(outbox::acknowledge(file, first, accepted), "resend check 2");
+    // The session went on, so the rest of it is a second part.
+    sessions[0].activeMs = sessions[0].observedMs = 160000;
+    sessions[0].to = 0.3;
+    const auto second = outbox::batch(file, "device", document, sessions);
+    require(outbox::acknowledge(file, second, accepted), "resend check 3");
+    require(outbox::batch(file, "device", document, sessions).body.isEmpty(), "resend check 4");
+
+    auto sent = events(first);
+    for (const auto &event : events(second))
+        sent.append(event);
+    outbox::resend(file, document);
+    const auto again = outbox::batch(file, "device", document, sessions);
+    require(events(again) == sent, "resend check 5");
+    require(outbox::acknowledge(file, again, accepted), "resend check 6");
+    require(outbox::batch(file, "device", document, sessions).body.isEmpty(), "resend check 7");
+    // And a second time.
+    outbox::resend(file, document);
+    require(events(outbox::batch(file, "device", document, sessions)) == sent, "resend check 8");
+
+    // A ledger from before the events were kept.
+    QFile ledger(file);
+    require(ledger.open(QIODevice::WriteOnly), "resend check 9");
+    ledger.write("{\"version\":2,\"account\":\"account\",\"books\":{\"" + document
+                 + "\":{\"kobalt\":{\"1700000000\":{\"sent\":100,\"until\":1700000100,"
+                   "\"last\":2000}}}}}");
+    ledger.close();
+    sessions[0].activeMs = sessions[0].observedMs = 100000;
+    sessions[0].to = 0.2;
+    outbox::resend(file, document);
+    require(events(outbox::batch(file, "device", document, sessions)) == events(first),
+            "resend check 10");
+}
 } // namespace
 
 int main(int argc, char **argv)
@@ -537,6 +595,7 @@ int main(int argc, char **argv)
     smartSync(path, account);
     kosync::overrideAccount({});
     finalAfterSessions(directory.filePath("sessions.json"), account);
+    sessionsSentAgain(directory.path());
     annotationDeadline(path, account);
     discoveryKeepsAuthenticationBudget(directory.filePath("discovery.json"));
     std::puts(

@@ -177,10 +177,11 @@ On a BookOrbit server, each successful progress sync (automatic, **Sync now** or
 - **Send Kobo reading sessions** (Kobo only) is off by default. It does the same with Kobo's sessions for a book you copied to the device.
   - Books delivered by BookOrbit's Kobo sync are skipped, because that sync reports them itself. So are sessions overlapping Kobalt's.
 - BookOrbit ignores an identical session sent again. Turn an option off and on to send its whole history again.
-- Kobalt sessions, old ones included, carry where they began and ended. Kobo's carry no position. A session sent earlier without one is not sent again.
+- Kobalt sessions, old ones included, carry where they began and ended. Kobo's carry no position. A session sent earlier without one gets it only after that book is reset in BookOrbit and resent.
 - A book BookOrbit does not have is tried again at its next sync.
 - The Android background sync does not upload sessions. A sync that stops to ask which position to keep sends them at the next sync.
-- Progress and sessions use the same device id, so BookOrbit's timeline shows the device name from **Device name**.
+- Progress and Kobalt sessions use the same device id, so BookOrbit's timeline shows the name from **Device name**.
+- Kobo sessions use a second device id, named by **Kobo sessions name**. Kobalt registers the name with `POST /api/v1/koreader/plugin/sweeps`, so BookOrbit lists it as a device of its own. Sessions sent before this keep the name they were sent with until that book is reset in BookOrbit and resent.
 
 ## Sending a book to BookOrbit
 
@@ -194,4 +195,6 @@ Uploading needs an API key; the KOSync password does not work there. Create one 
 
 **Sync with BookOrbit** in a book's menu sends its reading sessions and its saved position. The position goes only when the server has none or an older one, and not when the device's own reader has opened the book since Kobalt last did. Nothing is written to the book or its reading history, and no position is downloaded. A Kobalt session whose place in the book was never worked out is sent without one.
 
-**⋯ > BookOrbit** does the same, or sends the files, for all books on the shelf or for chosen ones. Stop takes effect after the current book. A failure that would repeat, such as a refused key or no network, stops the run.
+**Resend all sessions** does the same, but also sends again everything sent before. Use it after BookOrbit lost data or a book's reading history was reset there. A session deleted in BookOrbit stays deleted: BookOrbit remembers the deletion, and only a reset of that book clears it.
+
+**⋯ > BookOrbit** syncs, resends or sends the files, for all books on the shelf or for chosen ones. Stop takes effect after the current book. A failure that would repeat, such as a refused key or no network, stops the run.

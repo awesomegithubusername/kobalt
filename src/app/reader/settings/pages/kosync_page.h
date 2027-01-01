@@ -43,6 +43,8 @@ public:
     void setNativeCloudSync(const NativeSyncPolicy &policy, ReaderBrand brand);
     void setLastSync(const QDateTime &time);
     void setDeviceName(const QString &name, const QString &defaultName);
+    // The name BookOrbit shows for sessions from Kobo's reader.
+    void setKoboDeviceName(const QString &name, const QString &defaultName);
     void setFilenameMatching(bool enabled);
     void setSendMetadata(bool enabled);
     // `available` for a BookOrbit server.
@@ -118,7 +120,7 @@ public:
 
     // Called after the account, schedule, last sync or status changes.
     std::function<void()> stateChanged;
-    std::function<void(const QString &)> deviceNameChanged;
+    std::function<void(const QString &)> deviceNameChanged, koboDeviceNameChanged;
     std::function<void(bool)> filenameMatchingChanged;
     std::function<void(bool)> sendMetadataChanged;
 
@@ -167,6 +169,7 @@ private:
     KeyboardFactory makeKeyboard_;
     std::unique_ptr<KeyboardController> keyboard_;
     QString server_, username_, password_, deviceName_, defaultDeviceName_;
+    QString koboDeviceName_, defaultKoboDeviceName_;
     bool signedIn_ = false;
     bool submitting_ = false;
     bool accountEdited_ = false;
@@ -178,7 +181,7 @@ private:
     kosync::Schedule schedule_;
     bool sleepWake_ = false, wifi_ = false;
     ui::CaptionButton *serverButton_, *typeButton_, *usernameButton_, *passwordButton_,
-            *deviceNameButton_, *matchingButton_;
+            *deviceNameButton_, *matchingButton_, *koboNameButton_;
     ui::DescribedOption *metadataOption_, *annotationsOption_;
     ui::DescribedOption *kobaltSessionsOption_, *koboSessionsOption_;
     bool sessionsAvailable_ = false;

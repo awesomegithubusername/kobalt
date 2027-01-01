@@ -15,6 +15,7 @@ constexpr int format = 2, batchSize = 200, scale = 10000;
 constexpr int unknownPage = 2, unknownPages = 1000000;
 // A part of a session needs two events. The server rejects longer ones.
 constexpr qint64 minSeconds = 2, maxSeconds = 86400;
+constexpr int maxEvents = 500; // BookOrbit's limit for one request
 
 QJsonObject read(const QString &file)
 {
@@ -102,6 +103,19 @@ void forget(const QString &file, bool kobo)
     write(file, object);
 }
 
+void resend(const QString &file, const QByteArray &document)
+{
+    auto object = read(file);
+    if (object.isEmpty())
+        return;
+    const auto hash = QString::fromLatin1(document);
+    const auto records = object.value("books").toObject().value(hash).toObject();
+    for (const bool kobo : { false, true })
+        for (const auto &key : records.value(reader(kobo)).toObject().keys())
+            change(object, hash, kobo, key, [](QJsonObject &session) { session["again"] = true; });
+    write(file, object);
+}
+
 Batch batch(const QString &file, const QString &deviceId, const QByteArray &document,
             const QVector<Session> &sessions)
 {
@@ -121,25 +135,61 @@ Batch batch(const QString &file, const QString &deviceId, const QByteArray &docu
         const auto record = records.value(reader(session.kobo)).toObject().value(key).toObject();
         const auto sent = qint64(record.value("sent").toDouble());
         const qint64 total = qMin(session.activeMs / 1000, maxSeconds), seconds = total - sent;
-        if (began < 1 || seconds < minSeconds)
+        const bool again = sent && record.value("again").toBool();
+        const bool more = seconds >= minSeconds;
+        if (began < 1 || (!more && !again))
             continue;
-        // The first part starts with the session. A later one ends where the
-        // session was last seen, after what was already sent.
-        const qint64 start = sent ? qMax(qint64(record.value("until").toDouble()),
-                                         session.observedMs / 1000 - seconds)
-                                  : began;
-        int from = unknownPage, to = unknownPage, pages = unknownPages, last = -1;
-        if (!session.kobo && session.from >= 0 && session.to >= 0) {
-            // A later part starts where the one before it ended.
-            from = record.contains("last") ? record.value("last").toInt() : page(session.from);
-            to = last = page(session.to);
-            pages = scale;
+
+        int from = unknownPage, to = unknownPage, pages = unknownPages;
+        auto history = record.value("events").toArray();
+        if (again && history.isEmpty()) {
+            // Sent before the events were kept, normally as this one part.
+            const qint64 start = qint64(record.value("until").toDouble()) - sent;
+            if (!session.kobo && session.from >= 0 && record.contains("last")) {
+                from = page(session.from);
+                to = record.value("last").toInt();
+                pages = scale;
+            }
+            history.append(event(from, start, sent - 1, pages));
+            history.append(event(to, start + sent - 1, 1, pages));
         }
-        // Two events carry both positions and never leave a gap that the
-        // server would split into two sessions.
-        events.append(event(from, start, seconds - 1, pages));
-        events.append(event(to, start + seconds - 1, 1, pages));
-        result.parts.append({ session.kobo, key, total, start + seconds, last });
+        const auto replay = again ? history : QJsonArray();
+        if (!events.isEmpty() && events.size() + replay.size() + 2 > maxEvents)
+            break;
+        for (const auto &value : replay)
+            events.append(value);
+
+        Part part;
+        part.kobo = session.kobo;
+        part.key = key;
+        part.sentSeconds = sent;
+        part.until = qint64(record.value("until").toDouble());
+        if (more) {
+            // The first part starts with the session. A later one ends where the
+            // session was last seen, after what was already sent.
+            const qint64 start =
+                    sent ? qMax(part.until, session.observedMs / 1000 - seconds) : began;
+            from = to = unknownPage;
+            pages = unknownPages;
+            if (!session.kobo && session.from >= 0 && session.to >= 0) {
+                // A later part starts where the one before it ended.
+                from = record.contains("last") ? record.value("last").toInt() : page(session.from);
+                to = part.page = page(session.to);
+                pages = scale;
+            }
+            // Two events carry both positions and never leave a gap that the
+            // server would split into two sessions.
+            for (const auto &object : { event(from, start, seconds - 1, pages),
+                                        event(to, start + seconds - 1, 1, pages) }) {
+                events.append(object);
+                if (!sent || !history.isEmpty())
+                    history.append(object);
+            }
+            part.sentSeconds = total;
+            part.until = start + seconds;
+        }
+        part.events = history;
+        result.parts.append(part);
     }
     if (events.isEmpty())
         return result;
@@ -168,6 +218,9 @@ bool acknowledge(const QString &file, const Batch &batch, const QJsonObject &res
                [&part](QJsonObject &session) {
                    session["sent"] = double(part.sentSeconds);
                    session["until"] = double(part.until);
+                   session.remove("again");
+                   if (!part.events.isEmpty())
+                       session["events"] = part.events;
                    if (part.page >= 0)
                        session["last"] = part.page;
                });

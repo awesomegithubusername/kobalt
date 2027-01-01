@@ -22,8 +22,7 @@ LibrarySync::LibrarySync(const QString &path, const ReaderHostServices &host,
               false)
 {
     const auto model = host.hardware.deviceName;
-    client.setDefaultDeviceName(model.isEmpty() ? QStringLiteral("Kobalt")
-                                                : model + QStringLiteral(" (Kobalt)"));
+    client.setDeviceModel(model);
     const bool preview = host.display.devicePreview && host.display.devicePreview();
     page.setBookAvailable(false);
     page.setLibrary(kosync::readLibraryName(path));
@@ -90,6 +89,11 @@ LibrarySync::LibrarySync(const QString &path, const ReaderHostServices &host,
         page.setDeviceName(client.customDeviceName(), client.defaultDeviceName());
         status(strings::get(ok ? "kosync.device_name_saved" : "kosync.storage_error"));
     };
+    page.koboDeviceNameChanged = [this](const QString &name) {
+        const bool ok = client.setKoboDeviceName(name);
+        page.setKoboDeviceName(client.customKoboDeviceName(), client.defaultKoboDeviceName());
+        status(strings::get(ok ? "kosync.device_name_saved" : "kosync.storage_error"));
+    };
     page.annotationsChanged = [this](bool on) {
         if (client.setupPending())
             saved(client.setSetupAnnotations(on));
@@ -132,6 +136,7 @@ void LibrarySync::refresh()
     page.setSessionSending(client.bookOrbit(), client.sendKobaltSessions(),
                            client.sendKoboSessions());
     page.setDeviceName(client.customDeviceName(), client.defaultDeviceName());
+    page.setKoboDeviceName(client.customKoboDeviceName(), client.defaultKoboDeviceName());
     page.setServerType(client.serverType(), client.basicAuth());
     page.setAccount(client.server(), client.username(), client.signedIn(), client.mode(),
                     client.serverSystemLabel(), client.setupPending());

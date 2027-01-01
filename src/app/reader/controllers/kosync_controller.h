@@ -163,6 +163,7 @@ private:
     quint64 choiceEpoch = 0;
     bool syncStarted = false;
     QString seenPosition;
+    QString deviceModel;
     // Also counts skipped openings and deferred choices for the reading interval.
     qint64 submitted = 0;
     bool positionFailed = false;

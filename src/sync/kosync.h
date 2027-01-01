@@ -90,7 +90,24 @@ public:
     QString defaultDeviceName() const { return defaultDeviceName_; }
 
     void setDefaultDeviceName(const QString &name);
+    // Sets both default names from the device's model.
+    void setDeviceModel(const QString &model);
     bool setDeviceName(const QString &name);
+
+    // The name for sessions from Kobo's own reader.
+    QString koboDeviceName() const
+    {
+        return koboDeviceName_.isEmpty() ? defaultKoboDeviceName_ : koboDeviceName_;
+    }
+
+    QString customKoboDeviceName() const { return koboDeviceName_; }
+
+    QString defaultKoboDeviceName() const { return defaultKoboDeviceName_; }
+
+    bool setKoboDeviceName(const QString &name);
+
+    // BookOrbit names a device by its id, so Kobo's sessions have their own.
+    QString koboDeviceId() const;
 
     bool filenameMatching() const { return filenameMatching_; }
 
@@ -194,6 +211,7 @@ public:
         Metadata metadata;
         qint64 openedMs = 0;
         bool native = false;
+        bool resend = false; // send again what was already sent
     };
 
     // Sends the book's sessions, and its saved position when the server has
@@ -222,6 +240,7 @@ private:
     void placeSessions(const SessionBook &book, std::shared_ptr<QVector<outbox::Session>> sessions,
                        const QStringList &positions, const QVector<int> &unplaced,
                        std::function<void()> done);
+    void nameKoboDevice(std::function<void()> done);
     void sendSessionBatch(const QByteArray &document,
                           std::shared_ptr<const QVector<outbox::Session>> sessions,
                           std::function<void()> done);
@@ -229,6 +248,8 @@ private:
     // Reads the saved sessions on the profile writer; made on first use.
     ActivityRecordStore *sessions_ = nullptr;
     quint64 sessionScan_ = 0;
+    // The server was told the Kobo name during this upload.
+    bool koboNamed_ = false;
     // The last session upload could not be read or was not accepted.
     bool sessionsFailed_ = false;
     void pushStoredPosition(const StoredBook &book, std::function<void(QString)> done);
@@ -251,6 +272,7 @@ private:
     bool fallbackPending_ = false;
     QString accountPath_, username_, deviceId_, storageError_, serverSystem_;
     QString deviceName_, defaultDeviceName_ = QStringLiteral("Kobalt");
+    QString koboDeviceName_, defaultKoboDeviceName_ = QStringLiteral("Kobo");
     QUrl server_;
     QDateTime lastSync_;
     bool syncTimeDirty_ = false;

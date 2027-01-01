@@ -274,6 +274,9 @@ Client::Client(QString accountPath, QObject *parent, QNetworkAccessManager *netw
     manualExplanation_ = object.value("manual_explanation").toBool(true);
     lastSync_ = QDateTime::fromString(object.value("last_sync").toString(), Qt::ISODate);
     deviceName_ = object.value("device_name").toString().trimmed();
+    koboDeviceName_ = object.value("kobo_device_name").toString().trimmed();
+    if (!validDeviceName(koboDeviceName_))
+        koboDeviceName_.clear();
     filenameMatching_ = object.value("match_method").toString() == "filename";
     // Optional, and off when missing or invalid. It does not block writes.
     setup_.annotations = object.value("setup_annotations").toBool(true);
@@ -318,7 +321,7 @@ bool writeAccountFile(const QString &path, const QJsonObject &object)
 struct Account
 {
     QUrl server;
-    QString username, deviceId, deviceName;
+    QString username, deviceId, deviceName, koboDeviceName;
     QByteArray key;
     Mode mode;
     bool filenameMatching, sendMetadata, manualExplanation;
@@ -398,6 +401,10 @@ bool writeAccount(const QString &path, const Account &account)
         object.remove("device_name");
     else
         object["device_name"] = account.deviceName;
+    if (account.koboDeviceName.isEmpty())
+        object.remove("kobo_device_name");
+    else
+        object["kobo_device_name"] = account.koboDeviceName;
     object["sync_interval_minutes"] = account.schedule.minutes;
     object["wake_wifi"] = account.schedule.wakeWifi;
     object["sync_on_open"] = account.schedule.onOpen;
@@ -426,6 +433,7 @@ bool Client::save(const QUrl &server, const QString &username, const QByteArray 
                            username,
                            deviceId_,
                            deviceName,
+                           koboDeviceName_,
                            key,
                            mode,
                            filenameMatching,
@@ -484,6 +492,34 @@ bool Client::setDeviceName(const QString &name)
         return false;
     return save(server_, username_, key_, mode_, lastSync_, name.trimmed(), filenameMatching_,
                 sendMetadata_, manualExplanation_, schedule_, serverSystem_, serverType_);
+}
+
+void Client::setDeviceModel(const QString &model)
+{
+    setDefaultDeviceName(model.isEmpty() ? QString() : model + QStringLiteral(" (Kobalt)"));
+    defaultKoboDeviceName_ =
+            model.isEmpty() ? QStringLiteral("Kobo") : model + QStringLiteral(" (Kobo)");
+}
+
+bool Client::setKoboDeviceName(const QString &name)
+{
+    if (!validDeviceName(name))
+        return false;
+    const auto previous = koboDeviceName_;
+    koboDeviceName_ = name.trimmed();
+    if (save(server_, username_, key_, mode_, lastSync_, deviceName_, filenameMatching_,
+             sendMetadata_, manualExplanation_, schedule_, serverSystem_, serverType_))
+        return true;
+    koboDeviceName_ = previous;
+    return false;
+}
+
+QString Client::koboDeviceId() const
+{
+    return QUuid::createUuidV5(QUuid(deviceId_), QByteArray("kobo"))
+            .toString()
+            .remove('{')
+            .remove('}');
 }
 
 bool Client::setServerType(ServerType type)
@@ -592,6 +628,7 @@ bool Client::uploadSessions(const SessionBook &book, std::function<void()> done)
     const auto found = std::make_shared<Found>();
     const auto scan = ++sessionScan_;
     sessionsFailed_ = false;
+    koboNamed_ = false;
     sessions_->load(
             QString(), QDate::currentDate(),
             [found, book, kobalt = sendKobaltSessions_,
@@ -694,9 +731,19 @@ void Client::sendSessionBatch(const QByteArray &document,
                               std::function<void()> done)
 {
     const auto file = outbox::path(accountPath_);
-    const auto batch = outbox::batch(file, deviceId_, document, *sessions);
-    if (batch.body.isEmpty())
-        return done();
+    QVector<outbox::Session> kobalt, kobo;
+    for (const auto &session : *sessions)
+        (session.kobo ? kobo : kobalt).append(session);
+    auto batch = outbox::batch(file, deviceId_, document, kobalt);
+    if (batch.body.isEmpty()) {
+        batch = outbox::batch(file, koboDeviceId(), document, kobo);
+        if (batch.body.isEmpty())
+            return done();
+        if (!koboNamed_)
+            return nameKoboDevice([this, document, sessions, done] {
+                sendSessionBatch(document, sessions, done);
+            });
+    }
     transport_.request(
             "POST", "/plugin/page-stats", server_, username_, key_, batch.body,
             [this, file, batch, sessions, done](int, QJsonObject response, QString error) {
@@ -707,6 +754,27 @@ void Client::sendSessionBatch(const QByteArray &document,
                     sessionsFailed_ = true;
                     done();
                 }
+            },
+            false);
+}
+
+void Client::nameKoboDevice(std::function<void()> done)
+{
+    koboNamed_ = true;
+    // A finished sweep is how BookOrbit learns a device's name without a
+    // position. A server that refuses it still takes the sessions.
+    QJsonObject body;
+    body["deviceId"] = koboDeviceId();
+    body["deviceModel"] = koboDeviceName().left(100);
+    body["pluginVersion"] = QString("kobalt");
+    body["booksMatched"] = 0;
+    body["pageStatsUploaded"] = 0;
+    body["annotationsUpserted"] = 0;
+    transport_.request(
+            "POST", "/plugin/sweeps", server_, username_, key_, body,
+            [this, done, scan = sessionScan_](int, QJsonObject, QString) {
+                if (scan == sessionScan_)
+                    done();
             },
             false);
 }
@@ -722,6 +790,8 @@ void Client::syncStoredBook(const StoredBook &book, std::function<void(QString)>
         pushStoredPosition(book, done);
     };
     sessionsFailed_ = false;
+    if (book.resend)
+        outbox::resend(outbox::path(accountPath_), book.document);
     if (!uploadSessions(sessions, then))
         pushStoredPosition(book, done);
 }

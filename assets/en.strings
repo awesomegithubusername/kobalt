@@ -2353,6 +2353,8 @@
 "kosync.device_name" = "Device name";
 "kosync.device_name_title" = "Device Name";
 "kosync.device_name_saved" = "Device name saved.";
+"kosync.kobo_device_name" = "Kobo sessions name";
+"kosync.kobo_device_name_title" = "Name for Kobo Sessions";
 
 "kosync.matching" = "Document matching";
 "kosync.matching_title" = "Document Matching";
@@ -2713,6 +2715,12 @@
 "upload.synced" = "Reading data synced with BookOrbit.";
 "upload.syncing" = "Syncing with BookOrbit…";
 "upload.sync_book" = "Sync with BookOrbit";
+"upload.resend_book" = "Resend all sessions";
+"upload.resent" = "All reading sessions were sent again. Sessions you deleted in BookOrbit stay deleted until you reset that book’s reading history there.";
+"upload.sessions_off" = "Turn on sending reading sessions in the sync settings first.";
+"upload.bulk_resend" = "Resend all sessions";
+/* Arguments: %1 number of chosen books */
+"upload.resend_chosen" = "Resend selected (%1)";
 "upload.not_there" = "BookOrbit does not have this book, so there is nothing to sync it with. Send it first.";
 "upload.sessions_failed" = "The reading sessions could not be synced. Try again.";
 "upload.library_title" = "BookOrbit library";

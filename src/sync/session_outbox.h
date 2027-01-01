@@ -1,5 +1,6 @@
 #pragma once
 #include <QByteArray>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 #include <QVector>
@@ -13,6 +14,10 @@ QString path(const QString &accountPath);
 bool enable(const QString &file, const QString &account);
 // Forgets what one reader has sent, so that all of it is sent again.
 void forget(const QString &file, bool kobo);
+
+// Marks what was sent of one book, so that the next sync sends it once more,
+// exactly as before. The server ignores what it still has.
+void resend(const QString &file, const QByteArray &document);
 
 // One saved session, as its reader has it now.
 struct Session
@@ -30,6 +35,7 @@ struct Part
     QString key;
     qint64 sentSeconds = 0, until = 0;
     int page = -1; // where it ended, when known
+    QJsonArray events; // everything sent of this session, for sending it again
 };
 
 struct Batch

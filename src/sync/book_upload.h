@@ -22,7 +22,8 @@ bool writeLibraryName(const QString &accountPath, const QString &name);
 class BookUpload : public QObject
 {
 public:
-    enum class Task { Send, Sync };
+    // Resend also sends the reading sessions that were sent before.
+    enum class Task { Send, Sync, Resend };
     enum class Outcome { Sent, Present, Synced, Missing, Failed };
 
     struct Result
@@ -43,8 +44,9 @@ public:
         bool native = false; // also listed by the device's own reader
     };
 
-    BookUpload(const QString &accountPath, std::unique_ptr<QNetworkAccessManager> http,
-               const SyncNetworkFactory &network, QObject *parent = nullptr);
+    BookUpload(const QString &accountPath, const QString &deviceModel,
+               std::unique_ptr<QNetworkAccessManager> http, const SyncNetworkFactory &network,
+               QObject *parent = nullptr);
     ~BookUpload() override;
 
     bool busy() const { return bool(done_); }

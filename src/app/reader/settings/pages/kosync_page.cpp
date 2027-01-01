@@ -416,6 +416,8 @@ KosyncPage::KosyncPage(QWidget *parent, QWidget *overlayParent, KeyboardFactory 
                                    "kosync.send_kobalt_sessions_description", ControlIcon::Clock);
     koboSessionsOption_ = option("kosyncKoboSessions", "kosync.send_kobo_sessions",
                                  "kosync.send_kobo_sessions_description", ControlIcon::Clock);
+    koboNameButton_ = field("kosyncKoboDeviceName", "kosync.kobo_device_name",
+                            ControlIcon::Bookmark, [this] { edit(5); });
     for (auto *check : { kobaltSessionsOption_, koboSessionsOption_ })
         connect(check, &QCheckBox::clicked, this, [this] {
             if (sessionSendingChanged)
@@ -495,6 +497,7 @@ void KosyncPage::detach()
     sendMetadataChanged = {};
     sessionSendingChanged = {};
     deviceNameChanged = {};
+    koboDeviceNameChanged = {};
     loginRequested = {};
     cancelRequested = {};
     revertRequested = {};
@@ -672,6 +675,8 @@ void KosyncPage::updateCaptions()
     passwordButton_->setCaption(password_.isEmpty() ? strings::get("kosync.not_set")
                                                     : QStringLiteral("••••••••"));
     deviceNameButton_->setCaption(deviceName_.isEmpty() ? defaultDeviceName_ : deviceName_);
+    koboNameButton_->setCaption(koboDeviceName_.isEmpty() ? defaultKoboDeviceName_
+                                                          : koboDeviceName_);
 }
 
 void KosyncPage::updateIdentityCaption()
@@ -694,6 +699,13 @@ void KosyncPage::setDeviceName(const QString &name, const QString &defaultName)
     updateCaptions();
 }
 
+void KosyncPage::setKoboDeviceName(const QString &name, const QString &defaultName)
+{
+    koboDeviceName_ = name;
+    defaultKoboDeviceName_ = defaultName;
+    updateCaptions();
+}
+
 void KosyncPage::setFilenameMatching(bool enabled)
 {
     filenameMatching_ = enabled;
@@ -708,12 +720,13 @@ void KosyncPage::setSendMetadata(bool enabled)
 
 void KosyncPage::setSessionSending(bool available, bool kobalt, bool kobo)
 {
+    const bool changed =
+            sessionsAvailable_ != available || koboSessionsOption_->isChecked() != kobo;
     kobaltSessionsOption_->setChecked(kobalt);
     koboSessionsOption_->setChecked(kobo);
-    if (sessionsAvailable_ == available)
-        return;
     sessionsAvailable_ = available;
-    updateCaptions();
+    if (changed)
+        present();
 }
 
 void KosyncPage::clearPassword()
@@ -801,6 +814,7 @@ void KosyncPage::addSearchEntries(SettingsSearch &search, const QString &path)
     if (sessionsAvailable_) {
         add(kobaltSessionsOption_, device_->text());
         add(koboSessionsOption_, device_->text());
+        add(koboNameButton_, device_->text());
     }
     add(annotationsOption_, device_->text());
 }
@@ -815,7 +829,7 @@ void KosyncPage::reveal(const QString &name)
         navigate(View::Account);
     else if (widget == deviceNameButton_ || widget == matchingButton_ || widget == metadataOption_
              || widget == annotationsOption_ || widget == kobaltSessionsOption_
-             || widget == koboSessionsOption_)
+             || widget == koboSessionsOption_ || widget == koboNameButton_)
         navigate(View::Device);
     else
         navigate(View::Main);
@@ -966,9 +980,10 @@ void KosyncPage::present()
     annotationsOption_->setVisible(device || setup);
     kobaltSessionsOption_->setVisible(sessionsAvailable_ && (device || setup));
     // Only a Kobo has its reader's sessions.
-    koboSessionsOption_->setVisible(
-            sessionsAvailable_ && (device || setup)
-            && QFile::exists(QStringLiteral("/mnt/onboard/.kobo/KoboReader.sqlite")));
+    const bool koboSessions = sessionsAvailable_ && (device || setup)
+            && QFile::exists(QStringLiteral("/mnt/onboard/.kobo/KoboReader.sqlite"));
+    koboSessionsOption_->setVisible(koboSessions);
+    koboNameButton_->setVisible(koboSessions && koboSessionsOption_->isChecked());
     annotationsOption_->setEnabled(crosspoint_ && !busy_);
     annotationsOption_->setDescription(
             strings::get(crosspoint_ ? "crosspoint.description" : "crosspoint.unsupported"));
@@ -985,7 +1000,7 @@ void KosyncPage::present()
     later_->setVisible(setup);
     logout_->setVisible(account || paused);
     for (auto *button : { serverButton_, usernameButton_, typeButton_, passwordButton_,
-                          deviceNameButton_, matchingButton_ })
+                          deviceNameButton_, matchingButton_, koboNameButton_ })
         button->setEnabled(!busy_);
     for (auto *button : { undo_, later_ })
         button->setEnabled(!busy_);
@@ -1027,7 +1042,8 @@ void KosyncPage::edit(int field)
                                                 : field == 1 ? "kosync.username"
                                                 : field == 2 ? "kosync.password"
                                                 : field == 3 ? "kosync.device_name_title"
-                                                             : "upload.library_title");
+                                                : field == 4 ? "upload.library_title"
+                                                             : "kosync.kobo_device_name_title");
     auto *dialog = new ui::ChoiceModal(overlayParent_, { {}, titleText, {} },
                                        { strings::get("common.cancel"), "kosyncEditCancel" },
                                        { strings::get("common.ok"), "kosyncEditSave" });
@@ -1041,12 +1057,13 @@ void KosyncPage::edit(int field)
     // Native keys have no click focus. Keep their focus fallback on the input
     // instead of repainting the modal backdrop on every press and release.
     editorDialog->setFocusProxy(editor);
-    editor->setMaxLength(field == 0 ? 2048 : field == 3 ? 128 : 256);
+    editor->setMaxLength(field == 0 ? 2048 : field == 3 ? 128 : field == 5 ? 100 : 256);
     editor->setText(field == 0           ? server_
                             : field == 1 ? username_
                             : field == 2 ? password_
                             : field == 3 ? deviceName_
-                                         : library_);
+                            : field == 4 ? library_
+                                         : koboDeviceName_);
     // Use HTTPS as the default when the server has not been set.
     if (field == 0 && server_.isEmpty())
         editor->setText(QStringLiteral("https://"));
@@ -1067,6 +1084,8 @@ void KosyncPage::edit(int field)
         editor->setPlaceholderText(defaultDeviceName_);
     if (field == 4)
         editor->setPlaceholderText(strings::get("upload.library_placeholder"));
+    if (field == 5)
+        editor->setPlaceholderText(defaultKoboDeviceName_);
     editor->setMinimumHeight(metrics::chrome::actionHeight);
     // Every field uses the same bordered input in the same inset row. Only the
     // password row adds its reveal button.
@@ -1122,11 +1141,15 @@ void KosyncPage::edit(int field)
                 : field == 1     ? username_
                 : field == 2     ? password_
                 : field == 3     ? deviceName_
-                                 : library_;
+                : field == 4     ? library_
+                                 : koboDeviceName_;
         const bool changed = value != text;
         value = text;
         updateCaptions();
-        if (field == 4) {
+        if (field == 5) {
+            if (koboDeviceNameChanged)
+                koboDeviceNameChanged(koboDeviceName_);
+        } else if (field == 4) {
             setLibrary(value.trimmed());
             if (libraryChanged)
                 libraryChanged(library_);

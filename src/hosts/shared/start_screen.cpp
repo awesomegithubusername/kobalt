@@ -105,6 +105,7 @@ void StartScreen::buildLibrary()
     view->canSendBook = [this](const QString &key) { return canSendBook(key); };
     view->sendBook = [this](const QString &key) { sendBook(key); };
     view->syncBook = [this](const QString &key) { syncBook(key); };
+    view->resendBook = [this](const QString &key) { resendBook(key); };
     view->canBulkSync = [this] {
         const kosync::Client account(storage::Paths{ store.profileDirectory() }.syncAccount());
         return account.signedIn() && account.bookOrbit();
@@ -209,12 +210,17 @@ bool StartScreen::canSendBook(const QString &key)
 
 void StartScreen::sendBook(const QString &key)
 {
-    startBatch(false, { key }, true);
+    startBatch(Task::Send, { key }, true);
 }
 
 void StartScreen::syncBook(const QString &key)
 {
-    startBatch(true, { key }, true);
+    startBatch(Task::Sync, { key }, true);
+}
+
+void StartScreen::resendBook(const QString &key)
+{
+    startBatch(Task::Resend, { key }, true);
 }
 
 QStringList StartScreen::sendableBooks()
@@ -230,26 +236,32 @@ QStringList StartScreen::sendableBooks()
 
 void StartScreen::showBulkMenu()
 {
-    view->showActions(strings::get("upload.bulk_menu"), {},
-                      { ui::actionItem(
-                                strings::get("upload.bulk_sync"), "bookOrbitBulkSync",
-                                ui::ControlIcon::Refresh, [this] { showBulkScope(true); }, true),
-                        ui::actionItem(
-                                strings::get("upload.bulk_send"), "bookOrbitBulkSend",
-                                ui::ControlIcon::Link, [this] { showBulkScope(false); }, true) });
+    view->showActions(
+            strings::get("upload.bulk_menu"), {},
+            { ui::actionItem(
+                      strings::get("upload.bulk_sync"), "bookOrbitBulkSync",
+                      ui::ControlIcon::Refresh, [this] { showBulkScope(Task::Sync); }, true),
+              ui::actionItem(
+                      strings::get("upload.bulk_send"), "bookOrbitBulkSend", ui::ControlIcon::Link,
+                      [this] { showBulkScope(Task::Send); }, true),
+              ui::actionItem(
+                      strings::get("upload.bulk_resend"), "bookOrbitBulkResend",
+                      ui::ControlIcon::Clock, [this] { showBulkScope(Task::Resend); }, true) });
 }
 
-void StartScreen::showBulkScope(bool sync)
+void StartScreen::showBulkScope(Task task)
 {
     const auto keys = sendableBooks();
-    const auto title = strings::get(sync ? "upload.bulk_sync" : "upload.bulk_send");
+    const auto title = strings::get(task == Task::Send           ? "upload.bulk_send"
+                                            : task == Task::Sync ? "upload.bulk_sync"
+                                                                 : "upload.bulk_resend");
     if (keys.isEmpty())
         return view->showNotice(title, strings::get("upload.no_books"));
-    batch.sync = sync;
+    batch.task = task;
     view->showActions(title, {},
                       { ui::actionItem(strings::get("upload.all_books").arg(keys.size()),
                                        "bookOrbitAll", ui::ControlIcon::Books,
-                                       [this, sync, keys] { startBatch(sync, keys, false); }),
+                                       [this, task, keys] { startBatch(task, keys, false); }),
                         ui::actionItem(
                                 strings::get("upload.choose_books"), "bookOrbitChoose",
                                 ui::ControlIcon::Chapters,
@@ -297,22 +309,24 @@ void StartScreen::showBookChoices(int page)
         items.last().startsSection = true;
     }
     if (!batch.chosen.isEmpty()) {
-        items.append(ui::actionItem(
-                strings::get(batch.sync ? "upload.sync_chosen" : "upload.send_chosen")
-                        .arg(batch.chosen.size()),
-                "bookOrbitGo", ui::ControlIcon::Link, [this] {
-                    QStringList chosen;
-                    for (const auto &key : sendableBooks())
-                        if (batch.chosen.contains(key))
-                            chosen << key;
-                    startBatch(batch.sync, chosen, false);
-                }));
+        items.append(ui::actionItem(strings::get(batch.task == Task::Send ? "upload.send_chosen"
+                                                         : batch.task == Task::Sync
+                                                         ? "upload.sync_chosen"
+                                                         : "upload.resend_chosen")
+                                            .arg(batch.chosen.size()),
+                                    "bookOrbitGo", ui::ControlIcon::Link, [this] {
+                                        QStringList chosen;
+                                        for (const auto &key : sendableBooks())
+                                            if (batch.chosen.contains(key))
+                                                chosen << key;
+                                        startBatch(batch.task, chosen, false);
+                                    }));
     }
     view->showActions(strings::get("upload.choose_books"),
                       strings::get("upload.page_of").arg(page + 1).arg(pages), items);
 }
 
-void StartScreen::startBatch(bool sync, const QStringList &keys, bool single)
+void StartScreen::startBatch(Task task, const QStringList &keys, bool single)
 {
     const auto title = strings::get("upload.bulk_menu");
     // A stopped run finishes its current book first.
@@ -320,12 +334,12 @@ void StartScreen::startBatch(bool sync, const QStringList &keys, bool single)
         return view->showNotice(title, strings::get("upload.busy"));
     batch = Batch();
     batch.keys = keys;
-    batch.sync = sync;
+    batch.task = task;
     batch.single = single;
     batch.running = true;
     const auto host = uploadServices();
     bookUpload = std::make_unique<kosync::BookUpload>(
-            storage::Paths{ store.profileDirectory() }.syncAccount(),
+            storage::Paths{ store.profileDirectory() }.syncAccount(), host.hardware.deviceName,
             host.integrations.kosyncHttp ? host.integrations.kosyncHttp() : nullptr,
             host.integrations.syncNetwork);
     nextInBatch();
@@ -341,7 +355,7 @@ void StartScreen::nextInBatch()
     const auto key = batch.keys.at(batch.next++);
     const auto &found = *books.constFind(key);
     const auto title = found.displayTitle();
-    auto message = strings::get(batch.sync ? "upload.syncing" : "upload.sending");
+    auto message = strings::get(batch.task == Task::Send ? "upload.sending" : "upload.syncing");
     if (!batch.single)
         message = strings::get("upload.progress").arg(batch.next).arg(batch.keys.size()).arg(title);
     view->showProgress(batch.single ? title : message.section(QLatin1Char('\n'), 0, 0),
@@ -359,29 +373,27 @@ void StartScreen::nextInBatch()
             : controller        ? controller->identity(key)
                                 : QUrl::fromLocalFile(key).toString();
     book.opened = found.opened;
-    bookUpload->start(book,
-                      batch.sync ? kosync::BookUpload::Task::Sync : kosync::BookUpload::Task::Send,
-                      [this, title](const kosync::BookUpload::Result &result) {
-                          using Outcome = kosync::BookUpload::Outcome;
-                          if (result.outcome == Outcome::Sent || result.outcome == Outcome::Synced)
-                              ++batch.done;
-                          else if (result.outcome == Outcome::Present)
-                              ++batch.already;
-                          else if (result.outcome == Outcome::Missing)
-                              ++batch.missing;
-                          else
-                              batch.failures << title + QStringLiteral(": ") + result.message;
-                          if (batch.single) {
-                              batch.running = false;
-                              if (view)
-                                  view->showNotice(title, result.message);
-                              return;
-                          }
-                          if (result.stopsOthers)
-                              return finishBatch(result.message);
-                          // Let the request that just ended unwind.
-                          QMetaObject::invokeMethod(this, "nextInBatch", Qt::QueuedConnection);
-                      });
+    bookUpload->start(book, batch.task, [this, title](const kosync::BookUpload::Result &result) {
+        using Outcome = kosync::BookUpload::Outcome;
+        if (result.outcome == Outcome::Sent || result.outcome == Outcome::Synced)
+            ++batch.done;
+        else if (result.outcome == Outcome::Present)
+            ++batch.already;
+        else if (result.outcome == Outcome::Missing)
+            ++batch.missing;
+        else
+            batch.failures << title + QStringLiteral(": ") + result.message;
+        if (batch.single) {
+            batch.running = false;
+            if (view)
+                view->showNotice(title, result.message);
+            return;
+        }
+        if (result.stopsOthers)
+            return finishBatch(result.message);
+        // Let the request that just ended unwind.
+        QMetaObject::invokeMethod(this, "nextInBatch", Qt::QueuedConnection);
+    });
 }
 
 void StartScreen::finishBatch(const QString &reason)
@@ -389,7 +401,7 @@ void StartScreen::finishBatch(const QString &reason)
     batch.running = false;
     if (!view)
         return;
-    auto message = batch.sync
+    auto message = batch.task != Task::Send
             ? strings::get("upload.summary_sync").arg(batch.done).arg(batch.missing)
             : strings::get("upload.summary_send").arg(batch.done).arg(batch.already);
     if (!reason.isEmpty())
