@@ -199,6 +199,11 @@ public:
     // Sends the book's sessions, and its saved position when the server has
     // nothing newer. Writes nothing to the book or its reading history.
     void syncStoredBook(const StoredBook &book, std::function<void(QString error)> done);
+
+    // Drops a session upload that is still running; its done never runs. What
+    // was not accepted goes with the next sync.
+    void abandonSessions() { ++sessionScan_; }
+
     // Asks BookOrbit whether a book in the library has this binary digest.
     void findBook(const QByteArray &document, const QString &title, const QString &author,
                   std::function<void(bool found, QString error)> done);

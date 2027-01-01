@@ -115,7 +115,7 @@ void annotationDeadline(const QString &path, QJsonObject account)
     kosync::Client client(path, nullptr, &http);
     Coordinator owner(client, {}, context, {}, false);
     // The local annotation snapshot is still pending. No API request failed.
-    owner.annotations = [](QObject *, auto) { };
+    owner.annotations = [](QObject *, auto) {};
     require(owner.start(Coordinator::Connection::Existing, false), "progress starts");
     http.finish(0);
     http.finish(1);
@@ -473,6 +473,42 @@ void finalDuringRead(const QString &path)
     require(done == 1 && !owner.busy() && !owner.finalPending() && radio->released == 1,
             "Final sync did not finish and release its connection");
 }
+
+// BookOrbit sessions are sent after the position. An earlier sync's sessions
+// must not end the next exchange before its position goes.
+void finalAfterSessions(const QString &path, QJsonObject account)
+{
+    account["server_type"] = QStringLiteral("bookorbit");
+    // Sessions are only sent from a saved account, not an in-memory one.
+    QFile file(path);
+    require(file.open(QIODevice::WriteOnly) && file.write(QJsonDocument(account).toJson()) > 0,
+            "write BookOrbit account");
+    file.close();
+    Http http;
+    kosync::Client client(path, nullptr, &http);
+    auto current = context();
+    Coordinator owner(client, {}, [&] { return current; }, {}, false);
+    owner.beforeSessionUpload = [] {
+        kosync::Client::SessionBook book;
+        book.document = QByteArray(32, 'b');
+        book.identity = QStringLiteral("file:///book.epub");
+        return book;
+    };
+    require(owner.start(Coordinator::Connection::Existing, false), "progress starts");
+    http.finish(0);
+    http.finish(1);
+    current.local.position = "last-position";
+    int done = 0;
+    owner.flush(true, [&] { ++done; });
+    // Give the earlier session upload time to finish its reading.
+    QEventLoop loop;
+    QTimer::singleShot(500, &loop, &QEventLoop::quit);
+    loop.exec();
+    require(done == 0, "An earlier session upload ended the final exchange");
+    http.finish(2);
+    await([&] { return http.uploads.size() == 2; });
+    require(http.uploads[1].value("progress") == "last-position", "final position was not sent");
+}
 } // namespace
 
 int main(int argc, char **argv)
@@ -500,6 +536,7 @@ int main(int argc, char **argv)
     finalDuringRead(path);
     smartSync(path, account);
     kosync::overrideAccount({});
+    finalAfterSessions(directory.filePath("sessions.json"), account);
     annotationDeadline(path, account);
     discoveryKeepsAuthenticationBudget(directory.filePath("discovery.json"));
     std::puts(

@@ -352,6 +352,10 @@ void SyncCoordinator::whenReady(Done ready)
 
 void SyncCoordinator::exchange(bool interactive)
 {
+    // An earlier sync's sessions may still be on their way. Their end must not
+    // end this exchange before its position is sent.
+    if (std::exchange(sendingSessions_, false))
+        client_.abandonSessions();
     const bool finalUpload = finalPhase_ == FinalPhase::Exchanging;
     const auto initial = context();
     const auto document = initial.document;
