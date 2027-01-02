@@ -1,13 +1,24 @@
 #pragma once
+#include "library/library_index.h"
+#include "platform/api/keyboard_controller.h"
 #include "ui/controls/panel.h"
 #include <QHash>
+#include <QImage>
+#include <QPointer>
 #include <QSet>
 #include <QStringList>
 #include <QVector>
 #include <functional>
+#include <memory>
 
 class QLabel;
+class QLineEdit;
 class QPushButton;
+
+namespace kobalt::reader {
+class Connections;
+class ConnectionsCell;
+} // namespace kobalt::reader
 
 namespace kobalt::ui {
 class Button;
@@ -19,8 +30,6 @@ class PagerBar;
 } // namespace kobalt::ui
 
 namespace kobalt::library {
-class Index;
-
 // What the BookOrbit pages ask of the host, which owns files and requests.
 struct BookOrbitHooks
 {
@@ -47,6 +56,11 @@ public:
     void open();
     // Asks again, after books were sent or synced.
     void refresh();
+    void setKeyboardFactory(KeyboardFactory factory);
+    // Shows the Wi-Fi state in the header. Null without switches.
+    void setConnections(reader::Connections *switches);
+    // The thumbnail of a book, drawn when it has no cover.
+    std::function<QImage(const Book &)> cover;
     // One step up. False from the menu itself.
     bool goBack();
     std::function<void()> settingsRequested;
@@ -57,11 +71,20 @@ public:
     std::function<void(const QString &title, const QString &message)> notice;
 
 protected:
+    bool eventFilter(QObject *object, QEvent *event) override;
     void resizeEvent(QResizeEvent *) override;
+    void hideEvent(QHideEvent *) override;
     void paintEvent(QPaintEvent *event) override;
 
 private:
     enum class Status { Checking, Known, Unknown };
+    enum class Filter { All, OnServer, Missing };
+
+    void setSearching(bool value);
+    void hideKeyboard();
+    // The books that pass the search and the filter.
+    QStringList listedBooks() const;
+    ui::DescribedOption *addRow();
 
     void showList(bool shown);
     void check();
@@ -76,7 +99,16 @@ private:
 
     const Index &index;
     const BookOrbitHooks &hooks;
-    ui::CellButton *back;
+    ui::CellButton *back, *search, *closeSearch;
+    QLineEdit *query;
+    QVector<ui::Button *> filters;
+    QVector<QLabel *> covers;
+    QPointer<reader::ConnectionsCell> radioCell;
+    QPointer<reader::Connections> radios;
+    KeyboardFactory keyboardFactory;
+    std::unique_ptr<KeyboardController> keyboard;
+    Filter filter = Filter::All;
+    bool searching = false;
     QLabel *title, *explanation;
     ui::ListRow *openList, *syncAll, *repairAll, *account;
     ui::DescribedOption *sendData;

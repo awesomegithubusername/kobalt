@@ -110,6 +110,15 @@ QByteArray readBookOrbitKey(const QString &path)
     return key;
 }
 
+void BookUpload::markReachable()
+{
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0) && !defined(QT_NO_BEARERMANAGEMENT)
+    // Qt 5 can keep treating a connection that just came up as unavailable and
+    // fail the request without sending it.
+    http_->setNetworkAccessible(QNetworkAccessManager::Accessible);
+#endif
+}
+
 BookUpload::BookUpload(const QString &accountPath, const QString &deviceModel,
                        std::unique_ptr<QNetworkAccessManager> http,
                        const SyncNetworkFactory &network, QObject *parent)
@@ -148,16 +157,19 @@ void BookUpload::start(const Book &book, Task task, std::function<void(Result)> 
         return finish(Outcome::Failed, strings::get("upload.not_signed_in"), true);
     if (apiUrl(client_.server(), QStringLiteral("/libraries")).isEmpty())
         return finish(Outcome::Failed, strings::get("upload.no_book_dock"), true);
-    if (!wifi_ || wifi_->connected())
+    if (!wifi_ || wifi_->connected()) {
+        markReachable();
         return check();
+    }
     // The user asked, so Wi-Fi may be turned on and stays on.
     QPointer<BookUpload> guard(this);
     wifi_->prepare(true, [guard](bool connected) {
         if (!guard || !guard->busy())
             return;
-        if (connected)
+        if (connected) {
+            guard->markReachable();
             guard->check();
-        else
+        } else
             guard->finish(Outcome::Failed, strings::get("upload.offline"), true);
     });
 }
@@ -179,15 +191,18 @@ void BookUpload::check(const QStringList &paths, std::function<void(QSet<QString
     holdNetwork(true);
     if (!client_.signedIn() || !client_.bookOrbit())
         return finish(Outcome::Failed, strings::get("upload.not_signed_in"), true);
-    if (!wifi_ || wifi_->connected())
+    if (!wifi_ || wifi_->connected()) {
+        markReachable();
         return hashNext();
+    }
     QPointer<BookUpload> guard(this);
     wifi_->prepare(true, [guard](bool connected) {
         if (!guard || !guard->busy())
             return;
-        if (connected)
+        if (connected) {
+            guard->markReachable();
             guard->hashNext();
-        else
+        } else
             guard->finish(Outcome::Failed, strings::get("upload.offline"), true);
     });
 }

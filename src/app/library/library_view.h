@@ -5,6 +5,7 @@
 #include "platform/api/keyboard_controller.h"
 #include "platform/api/reader_update.h"
 #include "ui/dialogs/action_menu.h"
+#include <QPointer>
 #include <functional>
 
 class QLabel;
@@ -17,6 +18,10 @@ class WordList;
 class WordPage;
 struct SavedWord;
 } // namespace kobalt
+
+namespace kobalt::reader {
+class Connections;
+} // namespace kobalt::reader
 
 namespace kobalt::ui {
 class CellButton;
@@ -105,6 +110,8 @@ public:
     // The ⋯ menu opens the BookOrbit page while this allows it.
     std::function<bool()> canUseBookOrbit;
     BookOrbitHooks bookOrbit;
+    // The host's Wi-Fi and Bluetooth switches. Empty, or null, without them.
+    std::function<reader::Connections *()> connections;
     // After books were sent or synced.
     void refreshBookOrbit();
     // The books on the shelf, by title.
@@ -142,6 +149,9 @@ private:
     QLabel *matches;
     QPushButton *browse;
     std::unique_ptr<KeyboardController> keyboard;
+    KeyboardFactory keyboardFactory;
+    QPointer<reader::Connections> radios;
+    reader::Connections *availableRadios();
     ui::CaptionDropdown *sort;
     ui::LoadingIndicator *progress;
     BookPages *pages;

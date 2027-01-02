@@ -7,8 +7,10 @@
 #include "ui/style/private_text.h"
 #include "app/library/library_view.h"
 #include "app/library/library_settings.h"
+#include "app/reader/settings/connections.h"
 #include "library/library_store.h"
 #include "sync/book_upload.h"
+#include "sync/shared_sync_network.h"
 #include "model/appearance.h"
 #include "reading/appearance_settings.h"
 #include "settings/preferences.h"
@@ -130,6 +132,7 @@ void StartScreen::buildLibrary()
         kosync::Client account(storage::Paths{ store.profileDirectory() }.syncAccount());
         return account.setSendDataWithBooks(on);
     };
+    view->connections = [this] { return connections(); };
     view->createSettings = [this] {
         auto host = controller ? controller->libraryServices(view->size()) : ReaderHostServices{};
         if (keyboard)
@@ -211,6 +214,26 @@ void StartScreen::buildLibrary()
         fitLibrary();
 }
 
+reader::Connections *StartScreen::connections()
+{
+    // The host's switches are known once it can describe its services.
+    if (libraryConnections || !view || !controller) {
+        if (libraryConnections)
+            libraryConnections->refresh();
+        return libraryConnections;
+    }
+    const auto host = uploadServices();
+    auto *switches = new reader::Connections(view, host.hardware.radioControls());
+    libraryConnections = switches;
+    if (host.hardware.observeWifi)
+        host.hardware.observeWifi(switches,
+                                  [switches](WifiStatus state) { switches->wifiChanged(state); });
+    if (host.hardware.observeBluetooth)
+        host.hardware.observeBluetooth(
+                switches, [switches](BluetoothStatus state) { switches->bluetoothChanged(state); });
+    return switches;
+}
+
 ReaderHostServices StartScreen::uploadServices()
 {
     return controller ? controller->libraryServices(view->size()) : ReaderHostServices{};
@@ -256,10 +279,11 @@ QStringList StartScreen::sendableBooks()
 std::unique_ptr<kosync::BookUpload> StartScreen::makeUpload()
 {
     const auto host = uploadServices();
+    if (!uploadNetwork)
+        uploadNetwork = kosync::sharedSyncNetwork(host.integrations.syncNetwork);
     return std::make_unique<kosync::BookUpload>(
             storage::Paths{ store.profileDirectory() }.syncAccount(), host.hardware.deviceName,
-            host.integrations.kosyncHttp ? host.integrations.kosyncHttp() : nullptr,
-            host.integrations.syncNetwork);
+            host.integrations.kosyncHttp ? host.integrations.kosyncHttp() : nullptr, uploadNetwork);
 }
 
 void StartScreen::checkBooks(const QStringList &keys,
@@ -394,6 +418,7 @@ void StartScreen::applyTextSize()
         view->deleteLater();
     }
     view = nullptr;
+    libraryConnections = nullptr;
     buildLibrary();
     view->setReaderPreferences(preferences);
     if (store.scanning())

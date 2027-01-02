@@ -169,7 +169,9 @@ void NativeSyncNetwork::check()
     poll.setInterval(100);
     if (connected())
         finish(true);
-    else if (now() - started >= std::chrono::seconds(10)) {
+    // A user who asked waits for a scan and an address, which can take longer
+    // than ten seconds; a background sync gives up sooner.
+    else if (now() - started >= std::chrono::seconds(interactive ? 30 : 10)) {
         auto done = std::move(finished);
         cancel();
         done(false);

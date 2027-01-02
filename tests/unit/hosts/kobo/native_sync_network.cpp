@@ -421,7 +421,7 @@ static void wifiHold()
     bindings.cancel = [&] { connecting = false; };
     {
         kobalt::NativeSyncNetwork network(bindings);
-        network.prepare(true, [](bool) { });
+        network.prepare(true, [](bool) {});
         require(kobalt::NativeSyncNetwork::preparing(), "a running request counts as preparing");
         kobalt::setDiagnosticObserver({});
         require(sources == QStringList({ "nickel-silent", "nickel-silent", "kosync" }),
@@ -431,7 +431,7 @@ static void wifiHold()
                 "Nickel's dialogs may connect while Kobalt waits for a connection");
         network.cancel();
         require(!kobalt::NativeSyncNetwork::preparing(), "a cancelled request no longer counts");
-        network.prepare(false, [](bool) { });
+        network.prepare(false, [](bool) {});
     }
     require(!kobalt::NativeSyncNetwork::preparing(), "a destroyed controller no longer counts");
     kobalt_connect_wireless_silently(nullptr);
@@ -749,6 +749,19 @@ int main(int argc, char **argv)
     require(replies == 7 && !result && cancelled == 3,
             "a stalled native workflow is cancelled at the bounded deadline");
     require(!connecting, "the deadline leaves no owned connection workflow running");
+    {
+        const int before = replies;
+        network.prepare(true, done);
+        now += std::chrono::milliseconds(29999);
+        emit workflow.internetPartiallyAccessible();
+        require(replies == before && connecting, "a requested connection gets thirty seconds");
+        now += std::chrono::milliseconds(1);
+        emit workflow.internetPartiallyAccessible();
+        require(replies == before + 1 && !result && !connecting,
+                "a requested connection still ends at its deadline");
+        replies = before;
+        cancelled = 3;
+    }
     network.prepare(false, done);
     ready = true;
     connecting = false;

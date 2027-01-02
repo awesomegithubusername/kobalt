@@ -2782,6 +2782,10 @@
 "bookorbit.state_checking" = "…";
 "bookorbit.state_unknown" = "?";
 "bookorbit.actions_help" = "Send is for books marked No. Sync and Repair are for books marked Yes.";
+"bookorbit.filter_all" = "All";
+"bookorbit.filter_there" = "On BookOrbit";
+"bookorbit.filter_missing" = "Not on BookOrbit";
+"bookorbit.no_match" = "No books match. Change the search or the filter.";
 "bookorbit.select_missing" = "Select missing";
 "bookorbit.check_again" = "Check again";
 "bookorbit.clear" = "Clear selection";

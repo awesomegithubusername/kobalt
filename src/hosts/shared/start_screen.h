@@ -13,6 +13,10 @@
 #include <functional>
 
 namespace kobalt {
+namespace reader {
+class Connections;
+} // namespace reader
+
 class ReaderLifecycleController;
 class DictionaryManager;
 struct EngineFontInputs;
@@ -163,6 +167,10 @@ private:
     // Which books the server has, apart from any run that is sending them.
     std::unique_ptr<kosync::BookUpload> bookCheck;
     std::unique_ptr<kosync::BookUpload> makeUpload();
+    SyncNetworkFactory uploadNetwork;
+    // The Wi-Fi switch of the current view, which owns it.
+    QPointer<reader::Connections> libraryConnections;
+    reader::Connections *connections();
     void checkBooks(const QStringList &keys, std::function<void(QSet<QString>, QString)> done);
 
     // One request for many books, or for one from its own menu.

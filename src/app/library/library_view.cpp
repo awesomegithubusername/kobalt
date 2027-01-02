@@ -4,6 +4,8 @@
 #include "ui/controls/text.h"
 #include "ui/style/widget_theme.h"
 #include "library_settings.h"
+#include "library_search_edit.h"
+#include "app/reader/settings/connections.h"
 #include "support/qt_compat.h"
 #include "book_pages.h"
 #include "library_action_button.h"
@@ -68,21 +70,6 @@ inline constexpr int throttleMilliseconds = 1000;
 constexpr View modeViews[] = { View::Home, View::List, View::Grid };
 
 namespace {
-class LibrarySearchEdit final : public ui::TextField
-{
-public:
-    using TextField::TextField;
-
-protected:
-    void mousePressEvent(QMouseEvent *event) override
-    {
-        // The canvas forwards taps as mouse events. Qt only assigns click
-        // focus automatically for a spontaneous mouse press.
-        setFocus(Qt::MouseFocusReason);
-        TextField::mousePressEvent(event);
-    }
-};
-
 QString countText(int count)
 {
     return count == 1 ? strings::get("library.count_one")
@@ -219,6 +206,9 @@ LibraryView::~LibraryView()
 
 void LibraryView::setKeyboardFactory(KeyboardFactory factory)
 {
+    keyboardFactory = factory;
+    if (orbitPage)
+        orbitPage->setKeyboardFactory(factory);
     keyboard = factory ? factory(this, query) : nullptr;
     if (!keyboard)
         return;
@@ -457,7 +447,8 @@ void LibraryView::prepareForSleep()
 
 void LibraryView::pageButton(int direction)
 {
-    if (!isVisible() || !isEnabled() || overlay || (sortSheet && sortSheet->isVisible()))
+    if (!isVisible() || !isEnabled() || overlay || (sortSheet && sortSheet->isVisible())
+        || (radios && radios->isOpen()))
         return;
     if (moreSheet && moreSheet->isVisible()) {
         ui::turnVisiblePageControl(moreSheet, direction);
@@ -477,6 +468,10 @@ void LibraryView::pageButton(int direction)
 
 bool LibraryView::dismiss()
 {
+    if (radios && radios->isOpen()) {
+        radios->dismiss();
+        return true;
+    }
     if (overlay || (sortSheet && sortSheet->isVisible()) || (moreSheet && moreSheet->isVisible())) {
         dismissOverlay();
         return true;
@@ -717,6 +712,8 @@ void LibraryView::hideEvent(QHideEvent *event)
 {
     if (keyboard)
         keyboard->hide();
+    if (radios)
+        radios->dismiss();
     ui::Panel::hideEvent(event);
 }
 
@@ -935,6 +932,11 @@ void LibraryView::showMoreSheet()
         moreSheet->deleteLater();
         moreSheet = nullptr;
     }
+    const bool switches = availableRadios();
+    if (moreSheet && bool(moreSheet->action("libraryMoreConnections")) != switches) {
+        moreSheet->deleteLater();
+        moreSheet = nullptr;
+    }
     moreSheetWords = words;
     if (!moreSheet) {
         QVector<ui::ActionMenuItem> items;
@@ -971,6 +973,13 @@ void LibraryView::showMoreSheet()
                         showBookOrbit();
                     },
                     true));
+        if (switches)
+            items.append(ui::actionItem(strings::get("connections.title"), "libraryMoreConnections",
+                                        ui::ControlIcon::WifiHigh, [this] {
+                                            closeOverlay();
+                                            if (auto *available = availableRadios())
+                                                available->open(this);
+                                        }));
         if (words)
             items.append(ui::actionItem(
                     strings::get("library.my_words"), "libraryMoreWords", ui::ControlIcon::Note,
@@ -1076,6 +1085,11 @@ void LibraryView::showBookOrbit()
 {
     if (!orbitPage) {
         orbitPage = new BookOrbitPage(index, bookOrbit, this);
+        orbitPage->setKeyboardFactory(keyboardFactory);
+        orbitPage->cover = [this](const Book &book) {
+            // A book without a cover shows the same drawing as in the views.
+            return BookPages::menuHeader(book, pages->cachedCover(book, true), this).image;
+        };
         orbitPage->settingsRequested = [this] {
             showSettings();
             if (general)
@@ -1090,11 +1104,18 @@ void LibraryView::showBookOrbit()
         };
     }
     hideSearchKeyboard();
+    orbitPage->setConnections(availableRadios());
     setDark(dark);
     orbitPage->setGeometry(rect());
     orbitPage->open();
     orbitPage->show();
     orbitPage->raise();
+}
+
+reader::Connections *LibraryView::availableRadios()
+{
+    radios = connections ? connections() : nullptr;
+    return radios && radios->available() ? radios.data() : nullptr;
 }
 
 void LibraryView::refreshBookOrbit()

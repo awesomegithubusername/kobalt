@@ -70,6 +70,7 @@ public:
     void start(const Book &book, Task task, std::function<void(Result)> done);
 
 private:
+    void markReachable();
     void check();
     void chooseTarget();
     void upload(const QUrl &url, const QString &sentMessage, bool toLibrary);

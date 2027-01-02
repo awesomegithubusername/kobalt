@@ -35,6 +35,9 @@ public:
     void attach(ConnectionsCell *cell);
     void open(QWidget *window);
     void dismiss();
+
+    bool isOpen() const { return !sheet.isNull(); }
+
     // The reader gives the sheet its text refresh and keeps it above panels.
     std::function<void(ui::ModalOverlay *)> sheetShown;
     // How long a switch may stay busy. Tests shorten it.
