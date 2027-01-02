@@ -467,9 +467,12 @@ void LibraryView::pageButton(int direction)
         general->pageButton(direction);
         return;
     }
-    ui::turnVisiblePageControl(
-            folderPage && folderPage->isVisible() ? static_cast<QWidget *>(folderPage) : this,
-            direction);
+    QWidget *top = this;
+    if (folderPage && folderPage->isVisible())
+        top = folderPage;
+    else if (orbitPage && orbitPage->isVisible())
+        top = orbitPage;
+    ui::turnVisiblePageControl(top, direction);
 }
 
 bool LibraryView::dismiss()
@@ -484,6 +487,11 @@ bool LibraryView::dismiss()
     }
     if (folderPage && folderPage->isVisible()) {
         folderPage->hide();
+        return true;
+    }
+    if (orbitPage && orbitPage->isVisible()) {
+        if (!orbitPage->goBack())
+            orbitPage->hide();
         return true;
     }
     if (wordPage && wordPage->isVisible()) {
@@ -655,6 +663,8 @@ void LibraryView::arrange()
     empty->setGeometry(0, chrome::actionHeight, width(), qMax(1, height() - chrome::actionHeight));
     if (folderPage)
         folderPage->setGeometry(rect());
+    if (orbitPage)
+        orbitPage->setGeometry(rect());
     if (general)
         general->setGeometry(rect());
     if (wordList) {
@@ -804,17 +814,11 @@ void LibraryView::showBookMenu(const QString &key)
                                         closeOverlay();
                                         syncBook(key);
                                     }));
-    if (canSendBook && resendBook && canSendBook(key))
-        items.append(ui::actionItem(strings::get("upload.resend_book"), "libraryBookMenuResend",
+    if (canSendBook && repairBook && canSendBook(key))
+        items.append(ui::actionItem(strings::get("upload.repair_book"), "libraryBookMenuRepair",
                                     ui::ControlIcon::Clock, [this, key] {
                                         closeOverlay();
-                                        resendBook(key);
-                                    }));
-    if (canSendBook && restoreBook && canSendBook(key))
-        items.append(ui::actionItem(strings::get("upload.restore_book"), "libraryBookMenuRestore",
-                                    ui::ControlIcon::Clock, [this, key] {
-                                        closeOverlay();
-                                        restoreBook(key);
+                                        repairBook(key);
                                     }));
     if (canSendBook && sendBook && canSendBook(key))
         items.append(ui::actionItem(strings::get("library.send_to_bookorbit"),
@@ -852,16 +856,6 @@ QStringList LibraryView::shelfKeys() const
             byTitle.insert(book->displayTitle().toLower() + QChar(0) + book.key(), book.key());
     }
     return byTitle.values();
-}
-
-void LibraryView::showActions(const QString &title, const QString &detail,
-                              const QVector<ui::ActionMenuItem> &items)
-{
-    closeOverlay();
-    ui::ActionMenuHeader header;
-    header.title = title;
-    header.detail = detail;
-    showMenu(new ui::ActionMenu(this, header, items), "libraryBookOrbitMenu");
 }
 
 void LibraryView::showProgress(const QString &title, const QString &message,
@@ -936,7 +930,7 @@ void LibraryView::showMoreSheet()
         moreSheet->deleteLater();
         moreSheet = nullptr;
     }
-    const bool bulk = bulkSync && canBulkSync && canBulkSync();
+    const bool bulk = canUseBookOrbit && canUseBookOrbit();
     if (moreSheet && bool(moreSheet->action("libraryMoreBookOrbit")) != bulk) {
         moreSheet->deleteLater();
         moreSheet = nullptr;
@@ -974,7 +968,7 @@ void LibraryView::showMoreSheet()
                     strings::get("upload.bulk_menu"), "libraryMoreBookOrbit", ui::ControlIcon::Link,
                     [this] {
                         closeOverlay();
-                        bulkSync();
+                        showBookOrbit();
                     },
                     true));
         if (words)
@@ -1076,6 +1070,37 @@ void LibraryView::showSettings()
     general->setGeometry(rect());
     setDark(dark);
     general->open();
+}
+
+void LibraryView::showBookOrbit()
+{
+    if (!orbitPage) {
+        orbitPage = new BookOrbitPage(index, bookOrbit, this);
+        orbitPage->settingsRequested = [this] {
+            showSettings();
+            if (general)
+                general->showSync();
+        };
+        orbitPage->confirm = [this](const QString &title, const QString &message,
+                                    const QString &action, std::function<void()> chosen) {
+            showChoice(title, message, action, std::move(chosen));
+        };
+        orbitPage->notice = [this](const QString &title, const QString &message) {
+            showNotice(title, message);
+        };
+    }
+    hideSearchKeyboard();
+    setDark(dark);
+    orbitPage->setGeometry(rect());
+    orbitPage->open();
+    orbitPage->show();
+    orbitPage->raise();
+}
+
+void LibraryView::refreshBookOrbit()
+{
+    if (orbitPage && !orbitPage->isHidden())
+        orbitPage->refresh();
 }
 
 void LibraryView::showFolders()

@@ -158,8 +158,12 @@ private:
     bool canSendBook(const QString &key);
     void sendBook(const QString &key);
     void syncBook(const QString &key);
-    void resendBook(const QString &key);
-    void restoreBook(const QString &key);
+    void repairBook(const QString &key);
+    QStringList sendableBooks();
+    // Which books the server has, apart from any run that is sending them.
+    std::unique_ptr<kosync::BookUpload> bookCheck;
+    std::unique_ptr<kosync::BookUpload> makeUpload();
+    void checkBooks(const QStringList &keys, std::function<void(QSet<QString>, QString)> done);
 
     // One request for many books, or for one from its own menu.
     using Task = kosync::BookUpload::Task;
@@ -167,18 +171,14 @@ private:
     struct Batch
     {
         QStringList keys, failures;
-        QSet<QString> chosen;
-        int next = 0, done = 0, already = 0, missing = 0;
+        int next = 0, done = 0, already = 0, missing = 0, restored = 0, later = 0;
         Task task = Task::Send;
         bool single = false, stopped = false, running = false;
     } batch;
 
-    QStringList sendableBooks();
-    void showBulkMenu();
-    void showBulkScope(Task task);
-    void showBookChoices(int page);
     void startBatch(Task task, const QStringList &keys, bool single);
     Q_INVOKABLE void nextInBatch();
+    Q_INVOKABLE void refreshBookOrbit();
     void finishBatch(const QString &reason = {});
     std::function<qreal()> textScale;
     const QString fixedBookFolder;

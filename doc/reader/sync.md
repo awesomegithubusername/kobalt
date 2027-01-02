@@ -191,12 +191,20 @@ Kobalt first asks `POST /api/v1/koreader/plugin/match-check` whether the server 
 
 Uploading needs an API key; the KOSync password does not work there. Create one in BookOrbit with read and write access and the Book Dock permission, and save it as the only text in `bookorbit-api-key.txt` in Kobalt's profile folder. On Kobo that is `.adds/kobalt/userdata/` on the USB drive. Anyone who can read that folder can read the key. Over plain `http://` the key is not encrypted on the way to the server. Kobalt does not follow redirects with it.
 
-### Working on books without opening them
+### The BookOrbit page
 
-**Sync with BookOrbit** in a book's menu sends its reading sessions and its saved position. The position goes only when the server has none or an older one, and not when the device's own reader has opened the book since Kobalt last did. Nothing is written to the book or its reading history, and no position is downloaded. A Kobalt session whose place in the book was never worked out is sent without one.
+**⋯ > BookOrbit** in the Library collects everything that works on books without opening them.
 
-**Resend all sessions** does the same, but also sends again everything sent before. Use it after BookOrbit lost data or a book's reading history was reset there. A session deleted in BookOrbit stays deleted: BookOrbit remembers the deletion and ignores the same records again.
+- **Books** lists the EPUB books on the shelf and marks whether BookOrbit has each one. Kobalt hashes each file and asks `match-check` about all of them, without titles, so nothing is added to BookOrbit's review list. A file changed since it was uploaded has a different digest and shows **No**. Choose books, then **Send** the ones marked No, or **Sync** or **Repair** the ones marked Yes.
+- **Sync all books** sends new sessions and positions. This is the everyday action.
+- **Repair all history** is for when sessions are missing from BookOrbit.
+- **Send reading with books** is on by default. After a book is sent into a library, Kobalt waits for BookOrbit to import it and syncs it. A book sent to Book Dock can be synced once you add it to a library. Sending from the reading settings does not do this.
+- **Sync settings** opens the account and sync options.
 
-**Restore deleted sessions** brings such sessions back without a reset. It needs the API key (read access is enough). Kobalt lists the book's sessions with `GET /api/v1/books/{id}/sessions`, picks the sessions it sent that no listed one overlaps, and sends only those as a copy: under another device id with the same name, starting one second later (two for a second restore, and so on). Without both changes BookOrbit ignores the copy. BookOrbit lists that id as one more device. A session whose time you edited in BookOrbit so that it no longer overlaps also counts as missing.
+A book's menu in the Library offers **Sync with BookOrbit**, **Repair history** and **Send to BookOrbit**. Stop takes effect after the current book. A failure that would repeat, such as a refused key or no network, stops the run.
 
-**⋯ > BookOrbit** syncs, resends or sends the files, for all books on the shelf or for chosen ones. Stop takes effect after the current book. A failure that would repeat, such as a refused key or no network, stops the run.
+### Sync and repair
+
+**Sync** sends a book's new reading sessions and its saved position. The position goes only when the server has none or an older one, and not when the device's own reader has opened the book since Kobalt last did. Nothing is written to the book or its reading history, and no position is downloaded. A Kobalt session whose place in the book was never worked out is sent without one.
+
+**Repair** first sends again everything sent before, which is enough after BookOrbit lost data or a book's reading history was reset there. A session deleted in BookOrbit stays deleted that way, because BookOrbit remembers the deletion. With an API key (read access is enough), Repair then lists the book's sessions with `GET /api/v1/books/{id}/sessions`, picks the sessions it sent that no listed one overlaps, and sends only those as a copy: under another device id with the same name, starting one second later (two for a second repair, and so on). Without both changes BookOrbit ignores the copy. BookOrbit lists that id as one more device. A session whose time you edited in BookOrbit so that it no longer overlaps also counts as missing.

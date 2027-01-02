@@ -1,6 +1,8 @@
 #pragma once
 #include "kosync.h"
 #include "platform/api/sync_network.h"
+#include <QHash>
+#include <QSet>
 #include <QPointer>
 
 class QNetworkReply;
@@ -22,9 +24,9 @@ bool writeLibraryName(const QString &accountPath, const QString &name);
 class BookUpload : public QObject
 {
 public:
-    // Resend also sends the reading sessions that were sent before. Restore
-    // sends a copy of those that are no longer on the server.
-    enum class Task { Send, Sync, Resend, Restore };
+    // Repair sends again what was sent before, and then a copy of the
+    // sessions the server still lacks.
+    enum class Task { Send, Sync, Repair };
     enum class Outcome { Sent, Present, Synced, Missing, Failed };
 
     struct Result
@@ -33,6 +35,10 @@ public:
         QString message;
         // The next book would fail the same way.
         bool stopsOthers = false;
+        // Sessions a repair brought back.
+        int restored = 0;
+        // The book was sent, its reading still has to be synced.
+        bool dataPending = false;
     };
 
     struct Book
@@ -53,13 +59,24 @@ public:
     bool busy() const { return bool(done_); }
 
     // done does not run when this object is destroyed.
+    // Whether a sent book is followed by its position and sessions. Off where
+    // a reader syncs the book itself.
+    void setSendData(bool on) { sendData_ = on; }
+
+    // Which of these files BookOrbit already has.
+    void check(const QStringList &paths,
+               std::function<void(QSet<QString> present, QString error)> done);
+
     void start(const Book &book, Task task, std::function<void(Result)> done);
 
 private:
     void check();
     void chooseTarget();
-    void upload(const QUrl &url, const QString &sentMessage);
+    void upload(const QUrl &url, const QString &sentMessage, bool toLibrary);
     void syncData();
+    // After a send, the position and sessions once the server has the book.
+    void sendData(const QString &sentMessage, int attempt);
+    void hashNext();
     Client::StoredBook storedBook() const;
     // Reads the server's sessions of the book, then sends the missing ones.
     void listSessions(int page);
@@ -68,6 +85,7 @@ private:
     void request(const QUrl &url, QHttpMultiPart *parts,
                  std::function<void(int status, QByteArray body)> done);
     void finish(Outcome outcome, const QString &message, bool stopsOthers = false);
+    void finish(const Result &result);
     void failStatus(int status, const QByteArray &body);
 
     const QString accountPath_;
@@ -76,6 +94,11 @@ private:
     Client client_;
     Book book_;
     Task task_ = Task::Send;
+    bool sendData_ = false;
+    QStringList checking_;
+    QList<QByteArray> documents_;
+    QHash<QByteArray, QStringList> paths_;
+    std::function<void(QSet<QString>, QString)> checked_;
     int bookId_ = 0;
     QVector<outbox::Span> spans_;
     QString library_;

@@ -2715,20 +2715,12 @@
 "upload.synced" = "Reading data synced with BookOrbit.";
 "upload.syncing" = "Syncing with BookOrbit…";
 "upload.sync_book" = "Sync with BookOrbit";
-"upload.resend_book" = "Resend all sessions";
-"upload.restore_book" = "Restore deleted sessions";
 /* Arguments: %1 sessions restored, %2 sessions sent before */
 "upload.restored" = "Restored %1 of %2 sessions sent for this book.";
 /* Arguments: %1 sessions sent before */
 "upload.nothing_missing" = "Nothing to restore. BookOrbit has all %1 sessions sent for this book.";
 "upload.nothing_sent" = "Nothing to restore. Kobalt has no record of sending sessions for this book.";
-/* Arguments: %1 path of the key file */
-"upload.no_key_restore" = "Restoring needs a BookOrbit API key; read access is enough. Save it as the only text in this file:\n%1";
-"upload.resent" = "All reading sessions were sent again. Sessions you deleted in BookOrbit stay deleted; “Restore deleted sessions” brings them back.";
 "upload.sessions_off" = "Turn on sending reading sessions in the sync settings first.";
-"upload.bulk_resend" = "Resend all sessions";
-/* Arguments: %1 number of chosen books */
-"upload.resend_chosen" = "Resend selected (%1)";
 "upload.not_there" = "BookOrbit does not have this book, so there is nothing to sync it with. Send it first.";
 "upload.sessions_failed" = "The reading sessions could not be synced. Try again.";
 "upload.library_title" = "BookOrbit library";
@@ -2740,22 +2732,20 @@
 "upload.no_library" = "BookOrbit has no library named “%1”. Your libraries: %2";
 "upload.name_taken" = "That library already has a file with this name.";
 "upload.bulk_menu" = "BookOrbit";
-"upload.bulk_sync" = "Sync reading data";
-"upload.bulk_send" = "Send books";
 "upload.no_books" = "There are no books here that Kobalt can send.";
-/* Arguments: %1 */
-"upload.all_books" = "All books (%1)";
-"upload.choose_books" = "Choose books";
-"upload.next_page" = "Next page";
-/* Arguments: %1, %2 */
-"upload.page_of" = "Page %1 of %2";
-/* Arguments: %1 */
-"upload.sync_chosen" = "Sync selected (%1)";
-/* Arguments: %1 */
-"upload.send_chosen" = "Send selected (%1)";
 /* Arguments: %1, %2, %3 */
 "upload.progress" = "Book %1 of %2\n%3";
 "upload.stop" = "Stop";
+"upload.repair_book" = "Repair history";
+/* Arguments: %1 path of the key file */
+"upload.repaired_no_key" = "Reading was sent again. Sessions deleted in BookOrbit need an API key to come back; read access is enough. Save it as the only text in this file:\n%1";
+"upload.data_sent" = "Its reading was synced too.";
+"upload.data_later" = "Its reading was not synced yet. Use Sync in a moment.";
+"upload.data_after_accept" = "Once you add it to a library, use Sync to send its reading.";
+/* Arguments: %1 */
+"upload.summary_restored" = "Sessions brought back: %1.";
+/* Arguments: %1 */
+"upload.summary_later" = "Reading still to sync: %1.";
 /* Arguments: %1, %2 */
 "upload.summary_sync" = "Synced: %1. Not in BookOrbit: %2.";
 /* Arguments: %1, %2 */
@@ -2764,3 +2754,40 @@
 "upload.summary_stopped" = "Stopped: %1";
 /* Arguments: %1, %2 */
 "upload.summary_failed" = "Failed: %1. First: %2";
+
+"bookorbit.books" = "Books";
+"bookorbit.books_description" = "See what is on BookOrbit and send books.";
+"bookorbit.sync_all" = "Sync all books";
+"bookorbit.sync_description" = "Send new reading. Use this day to day.";
+"bookorbit.repair_all" = "Repair all history";
+"bookorbit.repair_description" = "Bring back sessions missing from BookOrbit.";
+"bookorbit.send_data" = "Send reading with books";
+"bookorbit.send_data_description" = "A book sent to a library also gets its position and sessions.";
+"bookorbit.settings" = "Sync settings";
+"bookorbit.settings_description" = "Account, sessions and library name.";
+/* Arguments: %1 number of books */
+"bookorbit.sync_all_question" = "Send new positions and sessions for %1 books? Books that are not on BookOrbit are skipped.";
+/* Arguments: %1 number of books */
+"bookorbit.repair_all_question" = "Check all %1 books and send again what BookOrbit is missing? This also brings back sessions you deleted there.";
+"bookorbit.sync_action" = "Sync";
+"bookorbit.repair_action" = "Repair";
+"bookorbit.checking" = "Checking BookOrbit…";
+/* Arguments: %1 books not on the server, %2 all books */
+"bookorbit.missing_count" = "%1 of %2 not on BookOrbit";
+/* Arguments: %1 */
+"bookorbit.book_count" = "Books: %1";
+"bookorbit.column" = "On BookOrbit";
+"bookorbit.state_there" = "Yes";
+"bookorbit.state_missing" = "No";
+"bookorbit.state_checking" = "…";
+"bookorbit.state_unknown" = "?";
+"bookorbit.actions_help" = "Send is for books marked No. Sync and Repair are for books marked Yes.";
+"bookorbit.select_missing" = "Select missing";
+"bookorbit.check_again" = "Check again";
+"bookorbit.clear" = "Clear selection";
+/* Arguments: %1 number of chosen books */
+"bookorbit.send" = "Send (%1)";
+/* Arguments: %1 number of chosen books */
+"bookorbit.sync" = "Sync (%1)";
+/* Arguments: %1 number of chosen books */
+"bookorbit.repair" = "Repair (%1)";

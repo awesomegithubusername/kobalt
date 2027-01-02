@@ -4,6 +4,7 @@
 #include "kosync_schedule.h"
 #include "kosync_transport.h"
 #include "storage/reader_storage.h"
+#include <QSet>
 #include <QDateTime>
 #include <functional>
 #include <memory>
@@ -107,6 +108,15 @@ public:
     QString defaultKoboDeviceName() const { return defaultKoboDeviceName_; }
 
     bool setKoboDeviceName(const QString &name);
+
+    // Whether sending a book is followed by its position and sessions.
+    bool sendDataWithBooks() const { return sendDataWithBooks_; }
+
+    bool setSendDataWithBooks(bool on);
+
+    // Which of these documents BookOrbit has, asked in as few requests as it allows.
+    void findBooks(const QList<QByteArray> &documents,
+                   std::function<void(QSet<QByteArray> found, QString error)> done);
 
     // BookOrbit names a device by its id, so Kobo's sessions have their own.
     QString koboDeviceId() const;
@@ -266,6 +276,7 @@ private:
     quint64 sessionScan_ = 0;
     // The server was told the Kobo name during this upload.
     bool koboNamed_ = false;
+    bool sendDataWithBooks_ = true;
     // The last session upload could not be read or was not accepted.
     bool sessionsFailed_ = false;
     void pushStoredPosition(const StoredBook &book, std::function<void(QString)> done);

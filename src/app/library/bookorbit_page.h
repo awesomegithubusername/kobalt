@@ -1,0 +1,94 @@
+#pragma once
+#include "ui/controls/panel.h"
+#include <QHash>
+#include <QSet>
+#include <QStringList>
+#include <QVector>
+#include <functional>
+
+class QLabel;
+class QPushButton;
+
+namespace kobalt::ui {
+class Button;
+class CellButton;
+class DescribedOption;
+class ListHeader;
+class ListRow;
+class PagerBar;
+} // namespace kobalt::ui
+
+namespace kobalt::library {
+class Index;
+
+// What the BookOrbit pages ask of the host, which owns files and requests.
+struct BookOrbitHooks
+{
+    enum class Action { Send, Sync, Repair };
+
+    // The books on the shelf that can be sent, by title.
+    std::function<QStringList()> books;
+    // Asks the server which of them it has.
+    std::function<void(const QStringList &keys,
+                       std::function<void(QSet<QString> present, QString error)> done)>
+            check;
+    std::function<void(Action action, const QStringList &keys)> run;
+    std::function<bool()> sendsData;
+    std::function<bool(bool)> setSendsData;
+};
+
+// Everything about BookOrbit in one place: a menu of what can be done, and a
+// list of books that shows which of them the server already has.
+class BookOrbitPage final : public ui::Panel
+{
+public:
+    BookOrbitPage(const Index &index, const BookOrbitHooks &hooks, QWidget *parent);
+    // Shows the menu.
+    void open();
+    // Asks again, after books were sent or synced.
+    void refresh();
+    // One step up. False from the menu itself.
+    bool goBack();
+    std::function<void()> settingsRequested;
+    // Asks before running an action on every book.
+    std::function<void(const QString &title, const QString &message, const QString &action,
+                       std::function<void()> chosen)>
+            confirm;
+    std::function<void(const QString &title, const QString &message)> notice;
+
+protected:
+    void resizeEvent(QResizeEvent *) override;
+    void paintEvent(QPaintEvent *event) override;
+
+private:
+    enum class Status { Checking, Known, Unknown };
+
+    void showList(bool shown);
+    void check();
+    void update();
+    void arrange();
+    void arrangeMenu();
+    void arrangeList();
+    void runOnAll(BookOrbitHooks::Action action);
+    void run(BookOrbitHooks::Action action);
+    // The chosen books the server has, or the ones it lacks.
+    QStringList chosenBooks(bool present) const;
+
+    const Index &index;
+    const BookOrbitHooks &hooks;
+    ui::CellButton *back;
+    QLabel *title, *explanation;
+    ui::ListRow *openList, *syncAll, *repairAll, *account;
+    ui::DescribedOption *sendData;
+    ui::ListHeader *heading;
+    QVector<ui::DescribedOption *> rows;
+    ui::Button *select, *clear, *send, *sync, *repair;
+    ui::PagerBar *pager;
+    QStringList keys, shown;
+    QSet<QString> chosen, present;
+    Status status = Status::Unknown;
+    QString problem;
+    bool listing = false;
+    int page = 0, check_ = 0;
+};
+} // namespace kobalt::library

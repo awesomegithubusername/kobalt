@@ -19,6 +19,8 @@ public:
                     const EngineFontInputs &inputs, const QString &accountPath);
     ~LibrarySettings() override;
     void open();
+    // The sync tab, once open.
+    void showSync();
     void dismiss();
     void finishForOpen(std::function<void(bool)> ready);
     void prepareForSleep();

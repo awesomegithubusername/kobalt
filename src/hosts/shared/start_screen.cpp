@@ -105,13 +105,31 @@ void StartScreen::buildLibrary()
     view->canSendBook = [this](const QString &key) { return canSendBook(key); };
     view->sendBook = [this](const QString &key) { sendBook(key); };
     view->syncBook = [this](const QString &key) { syncBook(key); };
-    view->resendBook = [this](const QString &key) { resendBook(key); };
-    view->restoreBook = [this](const QString &key) { restoreBook(key); };
-    view->canBulkSync = [this] {
+    view->repairBook = [this](const QString &key) { repairBook(key); };
+    view->canUseBookOrbit = [this] {
         const kosync::Client account(storage::Paths{ store.profileDirectory() }.syncAccount());
         return account.signedIn() && account.bookOrbit();
     };
-    view->bulkSync = [this] { showBulkMenu(); };
+    view->bookOrbit.books = [this] { return sendableBooks(); };
+    view->bookOrbit.check = [this](const QStringList &keys,
+                                   std::function<void(QSet<QString>, QString)> done) {
+        checkBooks(keys, std::move(done));
+    };
+    view->bookOrbit.run = [this](library::BookOrbitHooks::Action action, const QStringList &keys) {
+        using Action = library::BookOrbitHooks::Action;
+        startBatch(action == Action::Send           ? Task::Send
+                           : action == Action::Sync ? Task::Sync
+                                                    : Task::Repair,
+                   keys, false);
+    };
+    view->bookOrbit.sendsData = [this] {
+        return kosync::Client(storage::Paths{ store.profileDirectory() }.syncAccount())
+                .sendDataWithBooks();
+    };
+    view->bookOrbit.setSendsData = [this](bool on) {
+        kosync::Client account(storage::Paths{ store.profileDirectory() }.syncAccount());
+        return account.setSendDataWithBooks(on);
+    };
     view->createSettings = [this] {
         auto host = controller ? controller->libraryServices(view->size()) : ReaderHostServices{};
         if (keyboard)
@@ -219,14 +237,9 @@ void StartScreen::syncBook(const QString &key)
     startBatch(Task::Sync, { key }, true);
 }
 
-void StartScreen::restoreBook(const QString &key)
+void StartScreen::repairBook(const QString &key)
 {
-    startBatch(Task::Restore, { key }, true);
-}
-
-void StartScreen::resendBook(const QString &key)
-{
-    startBatch(Task::Resend, { key }, true);
+    startBatch(Task::Repair, { key }, true);
 }
 
 QStringList StartScreen::sendableBooks()
@@ -240,96 +253,21 @@ QStringList StartScreen::sendableBooks()
     return keys;
 }
 
-void StartScreen::showBulkMenu()
+std::unique_ptr<kosync::BookUpload> StartScreen::makeUpload()
 {
-    view->showActions(
-            strings::get("upload.bulk_menu"), {},
-            { ui::actionItem(
-                      strings::get("upload.bulk_sync"), "bookOrbitBulkSync",
-                      ui::ControlIcon::Refresh, [this] { showBulkScope(Task::Sync); }, true),
-              ui::actionItem(
-                      strings::get("upload.bulk_send"), "bookOrbitBulkSend", ui::ControlIcon::Link,
-                      [this] { showBulkScope(Task::Send); }, true),
-              ui::actionItem(
-                      strings::get("upload.bulk_resend"), "bookOrbitBulkResend",
-                      ui::ControlIcon::Clock, [this] { showBulkScope(Task::Resend); }, true) });
+    const auto host = uploadServices();
+    return std::make_unique<kosync::BookUpload>(
+            storage::Paths{ store.profileDirectory() }.syncAccount(), host.hardware.deviceName,
+            host.integrations.kosyncHttp ? host.integrations.kosyncHttp() : nullptr,
+            host.integrations.syncNetwork);
 }
 
-void StartScreen::showBulkScope(Task task)
+void StartScreen::checkBooks(const QStringList &keys,
+                             std::function<void(QSet<QString>, QString)> done)
 {
-    const auto keys = sendableBooks();
-    const auto title = strings::get(task == Task::Send           ? "upload.bulk_send"
-                                            : task == Task::Sync ? "upload.bulk_sync"
-                                                                 : "upload.bulk_resend");
-    if (keys.isEmpty())
-        return view->showNotice(title, strings::get("upload.no_books"));
-    batch.task = task;
-    view->showActions(title, {},
-                      { ui::actionItem(strings::get("upload.all_books").arg(keys.size()),
-                                       "bookOrbitAll", ui::ControlIcon::Books,
-                                       [this, task, keys] { startBatch(task, keys, false); }),
-                        ui::actionItem(
-                                strings::get("upload.choose_books"), "bookOrbitChoose",
-                                ui::ControlIcon::Chapters,
-                                [this] {
-                                    batch.chosen.clear();
-                                    showBookChoices(0);
-                                },
-                                true) });
-}
-
-void StartScreen::showBookChoices(int page)
-{
-    constexpr int rows = 6;
-    const auto keys = sendableBooks();
-    const int pages = qMax(1, (keys.size() + rows - 1) / rows);
-    page = qBound(0, page, pages - 1);
-    QVector<ui::ActionMenuItem> items;
-    const auto &books = store.index().books;
-    for (int i = page * rows; i < qMin(keys.size(), (page + 1) * rows); ++i) {
-        const auto key = keys.at(i);
-        const auto book = books.constFind(key);
-        if (book == books.constEnd())
-            continue;
-        auto title = book->displayTitle();
-        if (title.size() > 40)
-            title = title.left(39) + QChar(0x2026);
-        const bool chosen = batch.chosen.contains(key);
-        // A mark shows a chosen book; the others only keep the alignment.
-        ui::ActionMenuItem item;
-        item.text = title;
-        item.hasIcon = chosen;
-        item.icon = ui::ControlIcon::Bookmark;
-        item.name = QStringLiteral("bookOrbitPick%1").arg(i);
-        item.triggered = [this, key, page] {
-            if (!batch.chosen.remove(key))
-                batch.chosen.insert(key);
-            showBookChoices(page);
-        };
-        items.append(item);
-    }
-    if (pages > 1) {
-        items.append(ui::actionItem(strings::get("upload.next_page"), "bookOrbitNext",
-                                    ui::ControlIcon::Next,
-                                    [this, page, pages] { showBookChoices((page + 1) % pages); }));
-        items.last().startsSection = true;
-    }
-    if (!batch.chosen.isEmpty()) {
-        items.append(ui::actionItem(strings::get(batch.task == Task::Send ? "upload.send_chosen"
-                                                         : batch.task == Task::Sync
-                                                         ? "upload.sync_chosen"
-                                                         : "upload.resend_chosen")
-                                            .arg(batch.chosen.size()),
-                                    "bookOrbitGo", ui::ControlIcon::Link, [this] {
-                                        QStringList chosen;
-                                        for (const auto &key : sendableBooks())
-                                            if (batch.chosen.contains(key))
-                                                chosen << key;
-                                        startBatch(batch.task, chosen, false);
-                                    }));
-    }
-    view->showActions(strings::get("upload.choose_books"),
-                      strings::get("upload.page_of").arg(page + 1).arg(pages), items);
+    // A newer question drops the older one.
+    bookCheck = makeUpload();
+    bookCheck->check(keys, std::move(done));
 }
 
 void StartScreen::startBatch(Task task, const QStringList &keys, bool single)
@@ -343,11 +281,11 @@ void StartScreen::startBatch(Task task, const QStringList &keys, bool single)
     batch.task = task;
     batch.single = single;
     batch.running = true;
-    const auto host = uploadServices();
-    bookUpload = std::make_unique<kosync::BookUpload>(
-            storage::Paths{ store.profileDirectory() }.syncAccount(), host.hardware.deviceName,
-            host.integrations.kosyncHttp ? host.integrations.kosyncHttp() : nullptr,
-            host.integrations.syncNetwork);
+    // The statuses are asked for again when the run ends.
+    bookCheck.reset();
+    bookUpload = makeUpload();
+    bookUpload->setSendData(kosync::Client(storage::Paths{ store.profileDirectory() }.syncAccount())
+                                    .sendDataWithBooks());
     nextInBatch();
 }
 
@@ -389,10 +327,13 @@ void StartScreen::nextInBatch()
             ++batch.missing;
         else
             batch.failures << title + QStringLiteral(": ") + result.message;
+        batch.restored += result.restored;
+        batch.later += result.dataPending;
         if (batch.single) {
             batch.running = false;
             if (view)
                 view->showNotice(title, result.message);
+            QMetaObject::invokeMethod(this, "refreshBookOrbit", Qt::QueuedConnection);
             return;
         }
         if (result.stopsOthers)
@@ -410,6 +351,11 @@ void StartScreen::finishBatch(const QString &reason)
     auto message = batch.task != Task::Send
             ? strings::get("upload.summary_sync").arg(batch.done).arg(batch.missing)
             : strings::get("upload.summary_send").arg(batch.done).arg(batch.already);
+    if (batch.task == Task::Repair && batch.restored)
+        message +=
+                QStringLiteral("\n") + strings::get("upload.summary_restored").arg(batch.restored);
+    if (batch.later)
+        message += QStringLiteral("\n") + strings::get("upload.summary_later").arg(batch.later);
     if (!reason.isEmpty())
         message += QStringLiteral("\n") + strings::get("upload.summary_stopped").arg(reason);
     else if (!batch.failures.isEmpty())
@@ -418,6 +364,13 @@ void StartScreen::finishBatch(const QString &reason)
                           .arg(batch.failures.size())
                           .arg(batch.failures.first().left(240));
     view->showNotice(strings::get("upload.bulk_menu"), message);
+    QMetaObject::invokeMethod(this, "refreshBookOrbit", Qt::QueuedConnection);
+}
+
+void StartScreen::refreshBookOrbit()
+{
+    if (view)
+        view->refreshBookOrbit();
 }
 
 void StartScreen::applyTextSize()

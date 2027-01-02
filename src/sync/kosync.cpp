@@ -274,6 +274,7 @@ Client::Client(QString accountPath, QObject *parent, QNetworkAccessManager *netw
     manualExplanation_ = object.value("manual_explanation").toBool(true);
     lastSync_ = QDateTime::fromString(object.value("last_sync").toString(), Qt::ISODate);
     deviceName_ = object.value("device_name").toString().trimmed();
+    sendDataWithBooks_ = object.value("send_data_with_books").toBool(true);
     koboDeviceName_ = object.value("kobo_device_name").toString().trimmed();
     if (!validDeviceName(koboDeviceName_))
         koboDeviceName_.clear();
@@ -322,6 +323,7 @@ struct Account
 {
     QUrl server;
     QString username, deviceId, deviceName, koboDeviceName;
+    bool sendDataWithBooks;
     QByteArray key;
     Mode mode;
     bool filenameMatching, sendMetadata, manualExplanation;
@@ -405,6 +407,7 @@ bool writeAccount(const QString &path, const Account &account)
         object.remove("kobo_device_name");
     else
         object["kobo_device_name"] = account.koboDeviceName;
+    object["send_data_with_books"] = account.sendDataWithBooks;
     object["sync_interval_minutes"] = account.schedule.minutes;
     object["wake_wifi"] = account.schedule.wakeWifi;
     object["sync_on_open"] = account.schedule.onOpen;
@@ -434,6 +437,7 @@ bool Client::save(const QUrl &server, const QString &username, const QByteArray 
                            deviceId_,
                            deviceName,
                            koboDeviceName_,
+                           sendDataWithBooks_,
                            key,
                            mode,
                            filenameMatching,
@@ -512,6 +516,48 @@ bool Client::setKoboDeviceName(const QString &name)
         return true;
     koboDeviceName_ = previous;
     return false;
+}
+
+bool Client::setSendDataWithBooks(bool on)
+{
+    const bool previous = sendDataWithBooks_;
+    sendDataWithBooks_ = on;
+    if (save(server_, username_, key_, mode_, lastSync_, deviceName_, filenameMatching_,
+             sendMetadata_, manualExplanation_, schedule_, serverSystem_, serverType_))
+        return true;
+    sendDataWithBooks_ = previous;
+    return false;
+}
+
+void Client::findBooks(const QList<QByteArray> &documents,
+                       std::function<void(QSet<QByteArray>, QString)> done)
+{
+    constexpr int mostHashes = 500; // BookOrbit's limit for one request
+    // Without titles, BookOrbit does not list the missing ones for review.
+    QJsonObject body;
+    body["deviceId"] = QString(deviceId_).remove('{').remove('}');
+    body["deviceModel"] = QString("Kobalt");
+    body["pluginVersion"] = QString("kobalt");
+    QJsonArray hashes;
+    for (int i = 0; i < documents.size() && i < mostHashes; ++i)
+        hashes.append(QString::fromLatin1(documents.at(i)));
+    body["hashes"] = hashes;
+    const auto rest = documents.mid(hashes.size());
+    transport_.request(
+            "POST", "/plugin/match-check", server_, username_, key_, body,
+            [this, done, rest](int, QJsonObject response, QString error) {
+                if (error.isEmpty() && !response.value("matches").isArray())
+                    error = strings::get("upload.unexpected_answer");
+                QSet<QByteArray> found;
+                for (const auto &match : response.value("matches").toArray())
+                    found.insert(match.toObject().value("hash").toString().toLatin1());
+                if (!error.isEmpty() || rest.isEmpty())
+                    return done(found, error);
+                findBooks(rest, [done, found](QSet<QByteArray> more, const QString &later) {
+                    done(more.unite(found), later);
+                });
+            },
+            false);
 }
 
 QString Client::koboDeviceId() const

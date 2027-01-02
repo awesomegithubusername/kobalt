@@ -111,6 +111,12 @@ void LibrarySettings::open()
     fit();
 }
 
+void LibrarySettings::showSync()
+{
+    panel->selectPage(reader::SettingsPage::Kosync);
+    fit();
+}
+
 void LibrarySettings::previewIconColor()
 {
     const bool color = host.display.colorDisplay && host.display.colorDisplay();
